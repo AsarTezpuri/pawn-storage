@@ -2,6 +2,7 @@
 
 from .github_transport import ContentsTransportError, GitHubContentsHTTPTransport, GitHubTokenProvider
 from .asset_id import AssetId
+from .naming import unique_stored_filename
 from .allocator import AssetIdAllocationConflictError, AssetIdAllocationError, AssetIdAllocator
 from .counters import AssetIdCounterScope, AssetIdCounterState, AssetIdReservation
 from .counter_persistence import GitHubContentsAssetIdCounterStore, StoredAssetIdCounterState, counter_state_path
@@ -89,7 +90,7 @@ __all__ = [
     "BinaryObjectAlreadyExistsError", "BinaryObjectConflictError",
     "BinaryObjectIntegrityError", "BinaryObjectNotFoundError",
     "BinaryObjectPermissionError", "BinaryObjectRateLimitError", "BinaryObjectRemoteError", "BinaryObjectStillPresentError",
-    "AssetId", "AssetIdAllocationConflictError", "AssetIdAllocationError", "AssetIdAllocator",
+    "AssetId", "unique_stored_filename", "AssetIdAllocationConflictError", "AssetIdAllocationError", "AssetIdAllocator",
     "AssetIdCounterScope", "AssetIdCounterState", "AssetIdReservation",
     "GitHubContentsAssetIdCounterStore", "StoredAssetIdCounterState", "counter_state_path",
     "QuotaReservation", "QuotaReservationLedger", "QuotaReservationStatus",

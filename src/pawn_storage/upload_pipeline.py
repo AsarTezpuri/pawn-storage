@@ -21,6 +21,7 @@ from .project import ProjectRegistration, ProjectStatus
 from .quota_admission import MeasuredUsageSnapshot, QuotaAdmissionService
 from .quota_reservations import QuotaReservationStatus
 from .registry import AssetRecord, AssetScope, AssetStatus, DependencyReference, DuplicateMetadata
+from .naming import unique_stored_filename
 
 
 class AssetUploadError(RuntimeError):
@@ -218,7 +219,7 @@ class AssetUploadCoordinator:
                 purpose_code=purpose_code,
                 file_type_code=file_type_code,
                 original_filename=original_filename,
-                stored_filename=stored_filename,
+                stored_filename=unique_stored_filename(stored_filename, asset_id),
                 mime_type=mime_type,
                 extension=extension,
                 size_bytes=len(original_content),

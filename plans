@@ -36,6 +36,8 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 
 ## 3. Current baseline — existing implementation
 
+- [x] Upload pipeline generates a project-unique `stored_filename` by appending the canonical Asset ID; repeated source names/prompts remain distinguishable while `original_filename` preserves source provenance.
+
 ### Source modules present
 
 - [x] Asset identity/allocation: `asset_id.py`, `allocator.py`, `counters.py`, `counter_persistence.py`.
@@ -222,3 +224,6 @@ Not confirmed as implemented end-to-end on current main:
 - **2026-12-29:** PR #12 merged after exact-head full CI run #52572458031 passed. Added end-to-end in-memory tests for Trash → Active restore and creator-approved Trash → Permanently Deleted, verifying original and preview movement/absence and audit events. Squash merge: `39124ada792780ec16a023c8e9a9a71cd9893f5cfb5c7b64dbb10d0cc1a9b578`.
 - **2026-12-29:** PR #10 merged trusted-host actor authentication and PR #11 merged the recoverable lifecycle coordinator baseline. PR #11 exact-head CI run #52572175401 passed. Added trusted-clock actor-expiry validation and a regression test before merge.
 - **2026-12-29:** Initial audited plan created from current main, merged lifecycle fingerprint work, orchestration design, source/test inventory and observed CI state.
+
+
+- **2026-12-30:** Added deterministic project-unique stored filenames to the upload pipeline. The requested stored-name stem and extension are preserved, with the canonical Asset ID appended to prevent collisions when prompts or filenames repeat. Original filename remains provenance metadata. Added helper and pipeline regression tests; pending exact-head CI and merge.
