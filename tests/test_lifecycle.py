@@ -137,6 +137,8 @@ def coordinator(record=None, *, project_id="talesmith", max_attempts=3):
     service = AssetLifecycleCoordinator(
         store, project_id=project_id, mutation_queue=queue,
         dependency_graph_loader=lambda: [store.record] if store.record is not None else [],
+        project_registration=make_registration(),
+        approval_verifier=RegisteredCreatorApprovalVerifier(AcceptingProofVerifier()),
         max_attempts=max_attempts,
     )
     return service, store, queue
@@ -221,6 +223,7 @@ def test_illegal_lifecycle_transitions_are_rejected(source, target):
     with pytest.raises(InvalidAssetTransitionError):
         transition_asset_record(
             record, target, actor_id="creator", reason="test",
+            operation_id="lifecycle-op-0001",
             transition_at=NOW + timedelta(seconds=1), evidence_reference="evidence",
         )
 
@@ -238,6 +241,42 @@ def test_permanent_delete_requires_distinct_creator_and_remote_evidence():
             verified_absent_paths=(trashed.repository_path, trashed.preview_path),
         )
 
+
+
+
+def test_coordinator_requires_exact_registered_creator_approval_for_permanent_delete():
+    trashed = make_record(
+        status=AssetStatus.TRASH, repository_path="trash/asset.webp",
+        preview_path="trash/preview.webp",
+    )
+    service, store, _ = coordinator(trashed)
+    with pytest.raises(Exception, match="creator approval"):
+        service.transition(
+            target=AssetStatus.PERMANENTLY_DELETED, operation_id="lifecycle-op-0001",
+            actor_id="host", reason="cleanup", transition_at=NOW + timedelta(seconds=1),
+            evidence_reference="remote-proof-1",
+            verified_absent_paths=(trashed.repository_path, trashed.preview_path),
+        )
+    wrong_creator = make_approval(
+        trashed, identity=CreatorIdentity("https://identity.example", "not-the-creator")
+    )
+    with pytest.raises(Exception, match="registered creator"):
+        service.transition(
+            target=AssetStatus.PERMANENTLY_DELETED, operation_id="lifecycle-op-0001",
+            actor_id="host", reason="cleanup", transition_at=NOW + timedelta(seconds=1),
+            evidence_reference="remote-proof-1", creator_approval=wrong_creator,
+            verified_absent_paths=(trashed.repository_path, trashed.preview_path),
+        )
+    approval = make_approval(trashed)
+    result = service.transition(
+        target=AssetStatus.PERMANENTLY_DELETED, operation_id="lifecycle-op-0001",
+        actor_id="host", reason="cleanup", transition_at=NOW + timedelta(seconds=1),
+        evidence_reference="remote-proof-1", creator_approval=approval,
+        verified_absent_paths=(trashed.repository_path, trashed.preview_path),
+    )
+    assert result.current_record.status is AssetStatus.PERMANENTLY_DELETED
+    assert result.current_record.operation_id == "lifecycle-op-0001"
+    assert store.record == result.current_record
 
 
 def test_coordinator_fails_closed_when_dependency_snapshot_cannot_be_loaded():
