@@ -236,6 +236,14 @@ class LifecycleOperationCoordinator:
                     raise LifecycleOperationConflictError("operation ID was reused with different immutable intent")
                 if evidence.to_status != target.value or existing.envelope.actor_id != actor_id:
                     raise LifecycleOperationConflictError("operation ID was reused by a different actor or transition")
+                replay_fingerprint = calculate_lifecycle_request_fingerprint(
+                    project_id=self.project_id, operation_id=operation_id,
+                    asset_id=asset_id, transition=evidence.transition,
+                    expected_asset_revision=expected_asset_revision,
+                    reason=reason, approval=creator_approval,
+                )
+                if replay_fingerprint != evidence.request_fingerprint:
+                    raise LifecycleOperationConflictError("operation ID was replayed with different approval or request payload")
                 fingerprint = evidence.request_fingerprint
                 if existing.envelope.status is OperationStatus.RECONCILIATION_REQUIRED:
                     raise LifecycleOperationReconciliationRequiredError(
@@ -340,16 +348,12 @@ class LifecycleOperationCoordinator:
                 object_results: dict[str, LifecycleObjectEvidence] = {}
                 absence_proofs: list[BinaryObjectAbsenceEvidence] = []
                 try:
-                    for role, source_path, destination_path, size, digest in (
-                        ("original", current.repository_path,
-                         self.destination_path_resolver(current, target, "original")
-                         if target is not AssetStatus.PERMANENTLY_DELETED else None,
-                         current.size_bytes, current.sha256),
-                        ("preview", current.preview_path,
-                         self.destination_path_resolver(current, target, "preview")
-                         if target is not AssetStatus.PERMANENTLY_DELETED and current.preview_path else None,
-                         current.preview_size_bytes, current.preview_sha256),
+                    for role, object_intent, size, digest in (
+                        ("original", evidence.objects[0], current.size_bytes, current.sha256),
+                        ("preview", evidence.objects[1], current.preview_size_bytes, current.preview_sha256),
                     ):
+                        source_path = object_intent.source_path
+                        destination_path = object_intent.destination_path
                         if source_path is None:
                             object_results[role] = self._unknown_object(
                                 role, self.object_executor.backend.provider_id, None, None, None, None, at
@@ -492,7 +496,8 @@ class LifecycleOperationCoordinator:
                 )
                 receipt = AssetLifecycleReceipt(
                     previous_record=previous_record, current_record=committed_record,
-                    actor_id=actor_id, reason=reason, transition_at=at,
+                    actor_id=envelope.actor_id, reason=evidence.reason,
+                    transition_at=envelope.updated_at,
                     evidence_reference=f"{operation_id}:remote-verified",
                 )
                 event_id = "audit-" + hashlib.sha256(operation_id.encode("utf-8")).hexdigest()
