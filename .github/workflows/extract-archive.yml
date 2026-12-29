@@ -1,0 +1,78 @@
+name: Extract uploaded source archive
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/extract-archive.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Safely extract archive
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          import shutil
+          import stat
+
+          archive = Path("pawn-storage-main.zip")
+          if not archive.is_file():
+              raise SystemExit("Expected pawn-storage-main.zip at repository root.")
+
+          staging = Path("/tmp/pawn-storage-extract")
+          staging.mkdir(parents=True, exist_ok=True)
+
+          with ZipFile(archive) as zf:
+              members = zf.infolist()
+              for item in members:
+                  name = item.filename.replace("\\", "/")
+                  path = PurePosixPath(name)
+                  mode = item.external_attr >> 16
+                  if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+                      raise SystemExit(f"Unsafe archive path: {item.filename}")
+                  if stat.S_ISLNK(mode):
+                      raise SystemExit(f"Symlink entry rejected: {item.filename}")
+              zf.extractall(staging)
+
+          entries = [p for p in staging.iterdir() if p.name not in ("__MACOSX",)]
+          source = entries[0] if len(entries) == 1 and entries[0].is_dir() else staging
+
+          for item in source.iterdir():
+              if item.name in ("README.md", "pawn-storage-main.zip", ".git", ".github"):
+                  if item.name == ".github" and item.is_dir():
+                      # Keep any existing repository workflow files intact.
+                      continue
+                  continue
+              destination = Path(item.name)
+              if item.is_dir():
+                  if destination.exists():
+                      shutil.copytree(item, destination, dirs_exist_ok=True)
+                  else:
+                      shutil.copytree(item, destination)
+              else:
+                  shutil.copy2(item, destination)
+          PY
+
+      - name: Commit extracted files
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No extracted changes to commit."
+            exit 0
+          fi
+          git commit -m "Extract pawn-storage source archive"
+          git push
