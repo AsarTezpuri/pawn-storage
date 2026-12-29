@@ -67,3 +67,18 @@ host verifier. Rejections, identity mismatches, future timestamps, proof
 failures, and missing creator registration fail closed. Delegation and blanket
 bulk approval are not supported. Approval proof and remote-absence evidence
 must remain distinct evidence references.
+
+
+## Durable lifecycle operation coordinator
+
+`LifecycleOperationCoordinator` is the single-asset orchestration boundary.
+It persists a prepared operation before dependency/approval checks, records
+those checks, persists `remote_started` before provider calls, verifies
+original and preview as one logical unit, then commits the registry and audit
+in order. Partial or uncertain remote outcomes become
+`reconciliation_required`; the registry is not advanced. A replay with the
+same operation ID and fingerprint resumes only from a durable checkpoint.
+A replay after `remote_started` never repeats destructive calls blindly.
+The request reason is persisted and included in the SHA-256 request
+fingerprint. A shared project mutation queue serializes operations in the
+trusted host, while provider/registry/operation writes use compare-and-swap.
