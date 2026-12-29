@@ -10,7 +10,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Callable, Protocol
 
-from .host_auth import AuthenticatedHostActor, HostActorAuthenticationError
+from .host_auth import (
+    AuthenticatedHostActor, HostActorAssertion, HostActorAuthenticationError,
+    TrustedHostActorAuthenticator,
+)
 from .persistence import StoredProjectRegistration
 from .project import ProjectRegistration, ProjectStatus
 
@@ -178,36 +181,42 @@ class TrustedHostAssetUploadService:
         self,
         *,
         project_resolver: TrustedHostProjectResolver,
+        actor_authenticator: TrustedHostActorAuthenticator,
         coordinator_factory: Callable[[TrustedHostProjectContext], object],
         clock: Callable[[], datetime],
         max_context_age: timedelta = timedelta(seconds=60),
     ) -> None:
         if not isinstance(project_resolver, TrustedHostProjectResolver):
             raise ValueError("project_resolver must be a TrustedHostProjectResolver")
+        if not isinstance(actor_authenticator, TrustedHostActorAuthenticator):
+            raise ValueError("actor_authenticator must be a TrustedHostActorAuthenticator")
         if not callable(coordinator_factory) or not callable(clock):
             raise ValueError("coordinator_factory and clock must be callable")
         if not isinstance(max_context_age, timedelta) or max_context_age <= timedelta(0):
             raise ValueError("max_context_age must be a positive timedelta")
         self.project_resolver = project_resolver
+        self.actor_authenticator = actor_authenticator
         self.coordinator_factory = coordinator_factory
         self.clock = clock
         self.max_context_age = max_context_age
 
     def upload(
         self,
-        actor: AuthenticatedHostActor,
+        assertion: HostActorAssertion,
         operation_id: str,
         **upload_arguments: object,
     ):
         """Authenticate project scope, resolve active config, then delegate upload."""
-        if not isinstance(actor, AuthenticatedHostActor):
+        if not isinstance(assertion, HostActorAssertion):
             raise HostActorAuthenticationError(
-                "a verified authenticated host actor context is required"
+                "a structured host-issued actor assertion is required"
             )
         context = self.project_resolver.load_active()
         now = self.clock()
         context.assert_fresh(at=now, max_age=self.max_context_age)
-        actor.assert_valid_for(project_id=context.registration.project_id, at=now)
+        actor = self.actor_authenticator.authenticate(
+            assertion, project_id=context.registration.project_id, at=now,
+        )
 
         coordinator = self.coordinator_factory(context)
         if getattr(coordinator, "registration", None) != context.registration:
@@ -252,7 +261,7 @@ class TrustedHostLifecycleService:
 
     def execute(
         self,
-        actor: AuthenticatedHostActor,
+        assertion: HostActorAssertion,
         *,
         asset_id: str,
         target,
@@ -262,14 +271,16 @@ class TrustedHostLifecycleService:
         creator_approval=None,
     ):
         """Resolve current project and actor immediately before lifecycle execution."""
-        if not isinstance(actor, AuthenticatedHostActor):
+        if not isinstance(assertion, HostActorAssertion):
             raise HostActorAuthenticationError(
-                "a verified authenticated host actor context is required"
+                "a structured host-issued actor assertion is required"
             )
         context = self.project_resolver.load_active()
         now = self.clock()
         context.assert_fresh(at=now, max_age=self.max_context_age)
-        actor.assert_valid_for(project_id=context.registration.project_id, at=now)
+        actor = self.actor_authenticator.authenticate(
+            assertion, project_id=context.registration.project_id, at=now,
+        )
 
         coordinator = self.coordinator_factory(context)
         if (
