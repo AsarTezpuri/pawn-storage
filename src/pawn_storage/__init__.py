@@ -49,6 +49,11 @@ from .creator_approval import (
     RegisteredCreatorApprovalVerifier, VerifiedCreatorApproval,
 )
 from .project import CreatorIdentity, ProjectRegistration, ProjectStatus
+from .trusted_host import (
+    TrustedHostProjectContext, TrustedHostProjectResolver,
+    TrustedProjectBindingError, TrustedProjectInactiveError,
+    TrustedProjectNotRegisteredError, TrustedProjectResolutionError,
+)
 from .upload_orchestration import (
     BinaryUploadReceipt, QuotaAwareBinaryUploadService, UploadReconciliationRequiredError,
 )
@@ -108,6 +113,9 @@ __all__ = [
     "DependencyReference", "DuplicateMetadata", "DependencyGraph", "DependencyGraphError",
     "MissingBlockingDependencyError", "BlockingDependencyError", "DependencyCycleError",
     "CreatorIdentity", "ProjectRegistration", "ProjectStatus",
+    "TrustedHostProjectContext", "TrustedHostProjectResolver",
+    "TrustedProjectResolutionError", "TrustedProjectNotRegisteredError",
+    "TrustedProjectBindingError", "TrustedProjectInactiveError",
     "CreatorApproval", "CreatorApprovalDecision", "CreatorApprovalError",
     "CreatorApprovalRejectedError", "CreatorApprovalVerificationError",
     "VerifiedCreatorApproval", "ApprovalProofVerifier", "RegisteredCreatorApprovalVerifier",

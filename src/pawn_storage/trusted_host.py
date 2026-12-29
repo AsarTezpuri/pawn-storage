@@ -1,0 +1,142 @@
+"""Trusted-host resolution of an active, allowlisted project registration.
+
+The resolver is read-only. Repository coordinates are pinned by trusted-host
+configuration rather than accepted from an upload request or blindly trusted
+from the registration document.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Callable, Protocol
+
+from .persistence import StoredProjectRegistration
+from .project import ProjectRegistration, ProjectStatus
+
+
+class TrustedProjectResolutionError(RuntimeError):
+    """Base class for trusted-host project resolution failures."""
+
+
+class TrustedProjectNotRegisteredError(TrustedProjectResolutionError):
+    """No authoritative registration exists for the configured project."""
+
+
+class TrustedProjectBindingError(TrustedProjectResolutionError):
+    """The stored registration does not match trusted-host allowlisted identity."""
+
+
+class TrustedProjectInactiveError(TrustedProjectResolutionError):
+    """The project is suspended or archived and cannot accept new work."""
+
+
+@dataclass(frozen=True, slots=True)
+class TrustedHostProjectContext:
+    """A validated registration snapshot returned by the trusted host."""
+
+    registration: ProjectRegistration
+    registration_blob_sha: str
+    loaded_at: datetime
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.registration, ProjectRegistration):
+            raise ValueError("registration must be a ProjectRegistration")
+        if not isinstance(self.registration_blob_sha, str) or not self.registration_blob_sha.strip():
+            raise ValueError("registration_blob_sha must be non-empty")
+        if not isinstance(self.loaded_at, datetime) or self.loaded_at.tzinfo is None or self.loaded_at.utcoffset() is None:
+            raise ValueError("loaded_at must be timezone-aware")
+
+    def assert_fresh(self, *, at: datetime, max_age: timedelta) -> None:
+        """Reject contexts from the future or older than the host's freshness limit."""
+        if not isinstance(at, datetime) or at.tzinfo is None or at.utcoffset() is None:
+            raise ValueError("validation time must be timezone-aware")
+        if not isinstance(max_age, timedelta) or max_age <= timedelta(0):
+            raise ValueError("max_age must be a positive timedelta")
+        age = at - self.loaded_at
+        if age < timedelta(0) or age > max_age:
+            raise TrustedProjectResolutionError("trusted project context is stale")
+
+
+class ProjectRegistrationReader(Protocol):
+    def load(self) -> StoredProjectRegistration | None:
+        """Load the authoritative project registration."""
+
+
+class TrustedHostProjectResolver:
+    """Resolve one project using trusted-host-pinned repository coordinates.
+
+    Call load_active for each new protected operation. The resolver deliberately
+    does not cache registration state, so suspension/archive changes are observed
+    on the next operation. It never creates or updates registrations.
+    """
+
+    def __init__(
+        self,
+        *,
+        store: ProjectRegistrationReader,
+        project_id: str,
+        repository_owner: str,
+        repository_name: str,
+        default_branch: str,
+        clock: Callable[[], datetime],
+    ) -> None:
+        if store is None or not callable(getattr(store, "load", None)):
+            raise ValueError("store must provide load()")
+        for name, value in (
+            ("project_id", project_id),
+            ("repository_owner", repository_owner),
+            ("repository_name", repository_name),
+            ("default_branch", default_branch),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be non-empty")
+        if not callable(clock):
+            raise ValueError("clock must be callable")
+        self.store = store
+        self.project_id = project_id
+        self.repository_owner = repository_owner
+        self.repository_name = repository_name
+        self.default_branch = default_branch
+        self.clock = clock
+
+    def load_active(self) -> TrustedHostProjectContext:
+        """Load, validate and return the current active project registration."""
+        now = self.clock()
+        if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+            raise ValueError("clock must return a timezone-aware datetime")
+        try:
+            stored = self.store.load()
+        except Exception as exc:
+            raise TrustedProjectResolutionError(
+                "authoritative project registration could not be loaded"
+            ) from exc
+        if stored is None:
+            raise TrustedProjectNotRegisteredError(
+                "project has no authoritative registration"
+            )
+        if not isinstance(stored, StoredProjectRegistration):
+            raise TrustedProjectBindingError(
+                "registration store returned an invalid stored registration"
+            )
+        registration = stored.registration
+        if registration.project_id != self.project_id:
+            raise TrustedProjectBindingError(
+                "stored registration project ID does not match trusted-host configuration"
+            )
+        if (
+            registration.repository_owner != self.repository_owner
+            or registration.repository_name != self.repository_name
+            or registration.default_branch != self.default_branch
+        ):
+            raise TrustedProjectBindingError(
+                "stored asset repository does not match trusted-host allowlist"
+            )
+        if registration.status is not ProjectStatus.ACTIVE:
+            raise TrustedProjectInactiveError(
+                f"project registration is {registration.status.value}"
+            )
+        return TrustedHostProjectContext(
+            registration=registration,
+            registration_blob_sha=stored.blob_sha,
+            loaded_at=now,
+        )
