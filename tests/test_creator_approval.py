@@ -59,6 +59,10 @@ def test_registered_creator_approval_is_verified_and_bound_to_exact_operation():
         transition="trash_to_permanently_deleted", at=NOW + timedelta(seconds=1),
     )
     assert verified.approval.approval_id == "approval-0001"
+    assert verified.approval.to_dict()["approver_identity"] == {
+        "issuer": "https://identity.example", "subject": "creator-001"
+    }
+    assert verified.approval.to_json() == verified.approval.to_json()
     assert verified.verification_reference == "signed-approval-proof-1"
     assert proof.calls == 1
 
