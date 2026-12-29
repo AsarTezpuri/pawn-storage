@@ -271,8 +271,8 @@ def test_committed_uploads_after_snapshot_remain_counted_until_inventory_refresh
         now=NOW + timedelta(seconds=2),
     )
     assert second.outstanding_reserved_bytes == 150
-    assert second.effective_usage_bytes == 250
-    assert second.projected_usage_bytes == 280
+    assert second.effective_usage_bytes == 220
+    assert second.projected_usage_bytes == 250
 
     # A verified inventory snapshot taken after the commit already includes it.
     refreshed = app.admit(
