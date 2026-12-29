@@ -9,6 +9,7 @@ from pawn_storage.creator_approval import (
 )
 from pawn_storage.dependency_graph import DependencyGraph
 from pawn_storage.lifecycle import (
+    AssetCreatorApprovalError,
     AssetDependencyCheckError,
     AssetLifecycleConflictError,
     AssetLifecycleCoordinator,
@@ -250,7 +251,7 @@ def test_coordinator_requires_exact_registered_creator_approval_for_permanent_de
         preview_path="trash/preview.webp",
     )
     service, store, _ = coordinator(trashed)
-    with pytest.raises(Exception, match="creator approval"):
+    with pytest.raises(AssetCreatorApprovalError, match="CreatorApproval"):
         service.transition(
             target=AssetStatus.PERMANENTLY_DELETED, operation_id="lifecycle-op-0001",
             actor_id="host", reason="cleanup", transition_at=NOW + timedelta(seconds=1),
@@ -260,7 +261,7 @@ def test_coordinator_requires_exact_registered_creator_approval_for_permanent_de
     wrong_creator = make_approval(
         trashed, identity=CreatorIdentity("https://identity.example", "not-the-creator")
     )
-    with pytest.raises(Exception, match="registered creator"):
+    with pytest.raises(AssetCreatorApprovalError, match="registered creator"):
         service.transition(
             target=AssetStatus.PERMANENTLY_DELETED, operation_id="lifecycle-op-0001",
             actor_id="host", reason="cleanup", transition_at=NOW + timedelta(seconds=1),
