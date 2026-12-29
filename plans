@@ -57,7 +57,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] GitHub Actions test workflow exists.
 - [x] PR #8 lifecycle reason/fingerprint conformance merged.
 - [x] PR #9 trusted-host lifecycle orchestration design merged.
-- [x] PR #10 trusted-host actor authentication, PR #11 lifecycle coordinator, PR #12 restore/permanent-delete tests, PR #13 registry/audit recovery hardening, PR #14 dependency/approval preflight, PR #15 original-object timeout recovery, and PR #16 concurrent replay test merged to `main`.
+- [x] PR #10 trusted-host actor authentication, PR #11 lifecycle coordinator, PR #12 restore/permanent-delete tests, PR #13 registry/audit recovery hardening, PR #14 dependency/approval preflight, PR #15 original-object timeout recovery, PR #16 concurrent replay test, PR #17 ambiguous registry-write recovery, and PR #18 documentation refresh merged to `main`.
 - [x] PR #11 exact-head test workflow [run #52572175401](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52572175401) passed.
 - [x] PR #12 exact-head full test workflow [run #52572458031](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52572458031) passed; PR #12 squash-merged as `39124ada792780ec16a023c8e9a9a71cd9893f5cfb5c7b64dbb10d0cc1a9b578`.
 - [x] PR #13 exact-head full test workflow [run #52572774777](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52572774777) passed; PR #13 squash-merged as `a535cbdca2433d9e81878c541fa2914661db29db11ba1ef1299b3ec93dfb7186`.
@@ -66,7 +66,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] PR #16 exact-head full test workflow [run #52573421190](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52573421190) passed; PR #16 squash-merged as `d88dc114366375b61183574366f3d8249754c3c8449a39273eced8eee3146544`.
 - [x] Post-merge `main` CI [run #52573516506](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52573516506) passed on the PR #16 merge commit.
 - [x] Post-merge `main` CI [run #52573292879](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52573292879) passed on the PR #15 merge commit.
-- [ ] Re-run CI on the current main head after subsequent runtime changes; the PR-head result validates the merged content, but main-head CI remains a separate check.
+- [x] Post-merge `main` CI [run #52574303314](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52574303314) passed on PR #17 merge commit `4fbad9d1`; 300 tests passed. PR #18 is documentation-only and its diff was reviewed before merge.
 
 ## 4. Implementation roadmap and outstanding work
 
@@ -88,9 +88,9 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Same-request replay and reason/revision conflict tests added; approval-payload conflict coverage remains.
 - [x] Focused missing/invalid/expired/cross-project actor-authentication tests and coordinator project-scope/expiry checks added; PR #14 also tests rejected creator approval and dependency-blocked permanent deletion before provider side effects.
 - [x] Preview-side partial binary failure and original-object provider timeout after destination acceptance are tested; automatic replay is blocked and registry remains unchanged.
-- [x] Test registry CAS conflict and audit append uncertainty: CAS conflict now persists `reconciliation_required`; audit uncertainty remains at `registry_committed` and retries only the stable idempotent audit append.
+- [x] Test registry CAS conflict, remote-write acknowledgement loss, read-back outage and audit append uncertainty: exact registry read-back confirms a committed write; inconclusive write/read-back persists `reconciliation_required`; audit uncertainty remains at `registry_committed` and retries only the stable idempotent audit append.
 - [x] Test concurrent same-operation replay under the process-local single-writer boundary: two simultaneous callers serialize, reuse one completed envelope, and produce one binary lifecycle and one audit event. Different-operation contention and multi-host locking remain out of scope.
-- [x] Prove registry-CAS and audit-append uncertainty are never reported as success and do not repeat binary side effects; other provider timeout and concurrent-operation cases remain open.
+- [x] Prove registry-CAS, ambiguous registry-write/read-back and audit-append uncertainty are never reported as success and do not repeat binary side effects. Original-object provider timeout and same-operation concurrent replay are also tested; remaining provider and different-operation contention cases are still open.
 
 ### Host and TaleSmith integration readiness
 - [ ] Define trusted-host adapter boundary without embedding credentials in source or repositories.
@@ -159,6 +159,8 @@ Not confirmed as implemented end-to-end on current main:
 
 ## 8. Change log
 
+- **2026-12-29:** PR #18 merged as a documentation-only change. README now describes the current lifecycle coordinator and outstanding release gates; the architecture baseline is explicitly historical, the active repository owner is corrected, and the old repository-availability snapshot is superseded. No runtime behaviour changed. Squash merge: `fbf5265125fcc4e9e15588535b7d33b292697ba9d04aaeac226a31511a49b2fe`.
+- **2026-12-29:** PR #17 merged after exact-head full CI run #52574226190 passed (300 tests) and post-merge `main` CI run #52574303314 passed. Registry write acknowledgement loss is resolved only by exact read-back; inconclusive read-back now persists `reconciliation_required`, preventing automatic replay. Squash merge: `4fbad9d150215bb4f6cffef07283f2263ea2588570c84c9d1b75d12ffb534bd1`.
 - **2026-12-29:** PR #16 merged after exact-head full CI run #52573421190 passed. Added a two-thread same-operation replay test proving the process-local project mutation queue serializes concurrent callers and prevents duplicate binary or audit side effects. This validates only the documented single-process boundary. Squash merge: `d88dc114366375b61183574366f3d8249754c3c8449a39273eced8eee3146544`.
 - **2026-12-29:** PR #15 merged after exact-head full CI run #52573209683 passed. Added an original-object provider-timeout-after-acceptance test: the ambiguous destination write leaves registry unchanged, preserves source/preview, records reconciliation-required and blocks automatic replay, so the uncertain provider write is not repeated. Squash merge: `ce264a85e92c7c6f65b5e38f2714a5c624df9293a3cfb6f81dd1ae4025974163`.
 - **2026-12-29:** PR #14 merged after exact-head full CI run #52573011375 passed. Dependency graph validation now runs while the envelope is still `prepared`, before remote move/delete operations. Tests prove blocking dependencies prevent permanent deletion without removing original/preview objects, and rejected creator approval creates no lifecycle envelope or destructive side effect. Squash merge: `466b8aa5b427a59f6e899aec57bcb8ec9fc1e86ce3bb174cf1e83618237665cb`.
