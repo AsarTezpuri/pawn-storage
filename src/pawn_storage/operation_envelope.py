@@ -91,6 +91,15 @@ class OperationEnvelope:
                 or self.lifecycle_evidence.project_id != self.project_id
             ):
                 raise ValueError("lifecycle evidence identity must match its operation envelope")
+            if (
+                self.status is not OperationStatus.PREPARED
+                and self.lifecycle_evidence.transition == "trash_to_permanently_deleted"
+                and (
+                    self.lifecycle_evidence.approval is None
+                    or self.lifecycle_evidence.approval.decision.value != "approved"
+                )
+            ):
+                raise ValueError("remote lifecycle checkpoints require approved creator evidence")
         elif self.lifecycle_evidence is not None:
             raise ValueError("lifecycle_evidence is only valid on lifecycle operation envelopes")
 
