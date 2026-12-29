@@ -132,3 +132,18 @@ def test_future_approval_timestamp_is_rejected():
             operation_id="lifecycle-op-0001",
             transition="trash_to_permanently_deleted", at=NOW,
         )
+
+
+
+def test_invalid_asset_id_error_is_project_agnostic():
+    with pytest.raises(ValueError, match="canonical Asset ID") as raised:
+        CreatorApproval(
+            approval_id="approval-invalid-0001", project_id="sample-project",
+            asset_id="not-a-canonical-id", operation_id="lifecycle-op-0001",
+            transition="trash_to_permanently_deleted",
+            approver_identity=IDENTITY, decision=CreatorApprovalDecision.APPROVED,
+            approved_at=NOW, scope="exact_asset_operation",
+            integrity_reference="proof-reference",
+        )
+    assert "TS-assets" not in str(raised.value)
+    assert "TaleSmith" not in str(raised.value)
