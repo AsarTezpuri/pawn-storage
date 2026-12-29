@@ -20,6 +20,7 @@ from pawn_storage.persistence import (
 from pawn_storage.project import ProjectRegistration, ProjectStatus
 from pawn_storage.quota import QuotaPolicy
 from pawn_storage.github_transport import GitHubContentsHTTPTransport
+from pawn_storage.github_assertion_replay import GitHubContentsHostAssertionReplayGuard
 
 
 class Response:
@@ -202,3 +203,57 @@ def test_audit_append_is_idempotent_over_http_transport():
     assert first.event == event
     assert second.event == event
     assert first.blob_sha == second.blob_sha
+
+
+import pytest
+
+from pawn_storage.github_assertion_replay import GitHubContentsHostAssertionReplayGuard
+from pawn_storage.persistence import ContentsHTTPError
+
+
+def test_github_replay_guard_claims_assertion_once_using_create_only_write():
+    api = StatefulGitHubAPI()
+    guard = GitHubContentsHostAssertionReplayGuard(
+        owner="example", repository="sample-assets", branch="main",
+        transport=make_transport(api),
+    )
+    expiry = datetime(2026, 12, 29, 12, 5, tzinfo=timezone.utc)
+
+    assert guard.claim_once("assertion-replay-0001", expiry) is True
+    assert guard.claim_once("assertion-replay-0001", expiry) is False
+    assert len(api.files) == 1
+    stored_path = next(iter(api.files))[3]
+    assert stored_path.startswith("auth/replay/")
+
+
+def test_github_replay_guard_hashes_ids_and_validates_configuration():
+    api = StatefulGitHubAPI()
+    guard = GitHubContentsHostAssertionReplayGuard(
+        owner="example", repository="sample-assets", branch="main",
+        transport=make_transport(api),
+    )
+    assert guard.claim_path("same-id") == guard.claim_path("same-id")
+    assert guard.claim_path("same-id") != guard.claim_path("another-id")
+    with pytest.raises(ValueError, match="assertion_id"):
+        guard.claim_path("../unsafe")
+    with pytest.raises(ValueError, match="safe repository-relative"):
+        GitHubContentsHostAssertionReplayGuard(
+            owner="example", repository="sample-assets", branch="main",
+            transport=make_transport(api), root="../unsafe",
+        )
+
+
+def test_github_replay_guard_does_not_accept_unknown_write_outcome():
+    class UncertainTransport:
+        def request(self, method, url, *, json=None):
+            raise RuntimeError("simulated acknowledgement uncertainty")
+
+    guard = GitHubContentsHostAssertionReplayGuard(
+        owner="example", repository="sample-assets", branch="main",
+        transport=UncertainTransport(),
+    )
+    with pytest.raises(RuntimeError, match="uncertainty"):
+        guard.claim_once(
+            "assertion-replay-uncertain",
+            datetime(2026, 12, 29, 12, 5, tzinfo=timezone.utc),
+        )
