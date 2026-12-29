@@ -26,6 +26,11 @@ from .lifecycle import (
     AssetRecordNotFoundError, InvalidAssetTransitionError, transition_asset_record,
 )
 from .lifecycle_audit import record_lifecycle_audit
+from .lifecycle_operation import (
+    LifecycleOperationConflictError, LifecycleOperationCoordinator,
+    LifecycleOperationError, LifecycleOperationReconciliationRequiredError,
+    LifecycleOperationResult,
+)
 from .reconciliation import EvidenceState, ReconciliationDecision, ReconciliationEvidence, assess_reconciliation
 from .lifecycle_evidence import (
     BulkManifestBinding, LifecycleObjectEvidence, LifecycleOperationEvidence,
@@ -81,7 +86,9 @@ __all__ = [
     "OperationEnvelope", "OperationStatus", "StoredOperationEnvelope",
     "EvidenceState", "ReconciliationEvidence", "ReconciliationDecision", "assess_reconciliation",
     "GitHubContentsOperationEnvelopeStore", "calculate_lifecycle_request_fingerprint",
-    "record_lifecycle_audit", "AuditEvent", "AuditEventConflictError", "AuditEventStoreError",
+    "record_lifecycle_audit", "LifecycleOperationCoordinator", "LifecycleOperationResult",
+    "LifecycleOperationError", "LifecycleOperationConflictError",
+    "LifecycleOperationReconciliationRequiredError", "AuditEvent", "AuditEventConflictError", "AuditEventStoreError",
     "GitHubContentsAuditEventStore", "StoredAuditEvent",
     "AssetRecord", "AssetScope", "AssetStatus", "DEFAULT_QUOTA_POLICY",
     "DependencyReference", "DuplicateMetadata", "DependencyGraph", "DependencyGraphError",
