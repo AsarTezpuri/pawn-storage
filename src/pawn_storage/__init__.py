@@ -24,6 +24,7 @@ from .lifecycle import (
 from .lifecycle_audit import record_lifecycle_audit
 from .reconciliation import EvidenceState, ReconciliationDecision, ReconciliationEvidence, assess_reconciliation
 from .lifecycle_evidence import BulkManifestBinding, LifecycleObjectEvidence, LifecycleOperationEvidence
+from .lifecycle_objects import LifecycleObjectExecutionError, LifecycleObjectExecutor
 from .operation_envelope import (
     GitHubContentsOperationEnvelopeStore, OperationEnvelope, OperationStatus,
     StoredOperationEnvelope,

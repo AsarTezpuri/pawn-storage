@@ -25,3 +25,8 @@ The adapter's tests use a scripted in-memory HTTP-contract simulator. They do no
 ## Authoritative remote absence proof
 
 Permanent deletion must not treat a delete acknowledgement or generic 404 as proof. The GitHub adapter first establishes authenticated access to the exact repository using the repository metadata endpoint, then performs an exact Contents lookup for the object at the configured branch. Only a 404 carrying a provider request reference after that access probe produces BinaryObjectAbsenceEvidence. Permission errors, rate limits, timeouts, transport failures, malformed responses, and 404 responses without a request reference remain unknown and fail closed. An existing object raises a distinct still-present error. Original and preview objects require separate evidence.
+
+
+## Lifecycle object executor
+
+The lifecycle object executor performs create/read-back/delete moves with registered byte-length and SHA-256 checks. It treats ambiguous create/delete responses as unknown until an exact read-back or authenticated absence probe resolves them. Replays reconcile source and destination first: a matching destination plus verified source absence is accepted as the completed move; a conflicting destination or missing source and destination is rejected. Permanent deletion returns typed role-bound absence evidence. Original and preview are executed independently and the operation coordinator must treat them as one logical lifecycle unit.
