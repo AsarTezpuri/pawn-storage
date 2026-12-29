@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Callable, Protocol
 
+from .host_auth import AuthenticatedHostActor, HostActorAuthenticationError
 from .persistence import StoredProjectRegistration
 from .project import ProjectRegistration, ProjectStatus
 
@@ -140,3 +141,65 @@ class TrustedHostProjectResolver:
             registration_blob_sha=stored.blob_sha,
             loaded_at=now,
         )
+
+
+class TrustedHostAssetUploadService:
+    """Authenticated upload entrypoint that resolves current project state per call.
+
+    The trusted-host factory receives only a validated project context and must
+    construct project-bound stores without performing provider writes. The
+    resulting coordinator must carry the exact registration from that context.
+    """
+
+    def __init__(
+        self,
+        *,
+        project_resolver: TrustedHostProjectResolver,
+        coordinator_factory: Callable[[TrustedHostProjectContext], object],
+        clock: Callable[[], datetime],
+        max_context_age: timedelta = timedelta(seconds=60),
+    ) -> None:
+        if not isinstance(project_resolver, TrustedHostProjectResolver):
+            raise ValueError("project_resolver must be a TrustedHostProjectResolver")
+        if not callable(coordinator_factory) or not callable(clock):
+            raise ValueError("coordinator_factory and clock must be callable")
+        if not isinstance(max_context_age, timedelta) or max_context_age <= timedelta(0):
+            raise ValueError("max_context_age must be a positive timedelta")
+        self.project_resolver = project_resolver
+        self.coordinator_factory = coordinator_factory
+        self.clock = clock
+        self.max_context_age = max_context_age
+
+    def upload(
+        self,
+        actor: AuthenticatedHostActor,
+        operation_id: str,
+        **upload_arguments: object,
+    ):
+        """Authenticate project scope, resolve active config, then delegate upload."""
+        if not isinstance(actor, AuthenticatedHostActor):
+            raise HostActorAuthenticationError(
+                "a verified authenticated host actor context is required"
+            )
+        context = self.project_resolver.load_active()
+        now = self.clock()
+        context.assert_fresh(at=now, max_age=self.max_context_age)
+        actor.assert_valid_for(project_id=context.registration.project_id, at=now)
+
+        coordinator = self.coordinator_factory(context)
+        if getattr(coordinator, "registration", None) != context.registration:
+            raise TrustedProjectBindingError(
+                "upload coordinator registration differs from the resolved project context"
+            )
+        upload = getattr(coordinator, "upload", None)
+        if not callable(upload):
+            raise TrustedProjectBindingError(
+                "trusted-host coordinator factory did not return an upload coordinator"
+            )
+
+        # Re-check actor validity after adapter construction, immediately before
+        # handing control to the operation that can write provider state.
+        now = self.clock()
+        context.assert_fresh(at=now, max_age=self.max_context_age)
+        actor.assert_valid_for(project_id=context.registration.project_id, at=now)
+        return upload(operation_id, **upload_arguments)
