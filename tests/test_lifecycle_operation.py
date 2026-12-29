@@ -109,9 +109,10 @@ class MemoryEnvelopeStore:
 class MemoryBinaryBackend:
     provider_id = "fake:assets@main"
 
-    def __init__(self, values, fail_create_path=None):
+    def __init__(self, values, fail_create_path=None, timeout_after_create_path=None):
         self.values = dict(values)
         self.fail_create_path = fail_create_path
+        self.timeout_after_create_path = timeout_after_create_path
         self.create_calls = []
         self.delete_calls = []
 
@@ -134,6 +135,8 @@ class MemoryBinaryBackend:
         if path == self.fail_create_path:
             raise RuntimeError("simulated create uncertainty")
         self.values[path] = content
+        if path == self.timeout_after_create_path:
+            raise TimeoutError("simulated provider timeout after accepting create")
         return self.inspect(path)
 
     def delete(self, path, *, expected_sha256, message):
@@ -487,3 +490,34 @@ def test_rejected_creator_approval_fails_before_preparing_or_deleting():
     assert records.record.status is AssetStatus.TRASH
     assert len(backend.delete_calls) == 2
     assert len(audit.events) == 1
+
+
+def test_original_object_timeout_after_provider_acceptance_blocks_automatic_replay():
+    service, records, backend, envelopes, audit, _ = make_service()
+    backend.timeout_after_create_path = (
+        "trash/original/ts-th.fu.mo.ni-bg-img-2912.0001"
+    )
+
+    with pytest.raises(
+        LifecycleOperationReconciliationRequiredError,
+        match="binary operation did not reach verified completion",
+    ):
+        run(service)
+
+    stored = envelopes.load("lifecycle-op-0001")
+    assert stored.envelope.status is OperationStatus.RECONCILIATION_REQUIRED
+    assert records.record.status is AssetStatus.ACTIVE
+    # The provider accepted the destination write but the acknowledgement was lost.
+    assert backend.values["trash/original/ts-th.fu.mo.ni-bg-img-2912.0001"] == b"data"
+    assert backend.values["assets/scene.webp"] == b"data"
+    assert backend.values["previews/scene.webp"] == b"prv"
+    assert len(backend.create_calls) == 1
+    assert not backend.delete_calls
+    assert not audit.events
+
+    with pytest.raises(LifecycleOperationReconciliationRequiredError, match="flagged for reconciliation"):
+        run(service, at=NOW + timedelta(seconds=2))
+
+    assert len(backend.create_calls) == 1
+    assert not backend.delete_calls
+    assert records.record.status is AssetStatus.ACTIVE
