@@ -75,7 +75,7 @@ class CreatorApproval:
             raise ValueError("reason must be a string or None")
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        value = {
             "approval_id": self.approval_id,
             "project_id": self.project_id,
             "asset_id": self.asset_id,
@@ -89,8 +89,35 @@ class CreatorApproval:
             "approved_at": self.approved_at.isoformat(),
             "scope": self.scope,
             "integrity_reference": self.integrity_reference,
-            "reason": self.reason,
         }
+        if self.reason is not None:
+            value["reason"] = self.reason
+        return value
+
+    @classmethod
+    def from_dict(cls, value: dict[str, object]) -> "CreatorApproval":
+        if not isinstance(value, dict):
+            raise ValueError("creator approval must be an object")
+        expected = {
+            "approval_id", "project_id", "asset_id", "operation_id", "transition",
+            "approver_identity", "decision", "approved_at", "scope", "integrity_reference",
+        }
+        optional = {"reason"}
+        if not expected.issubset(value) or set(value) - expected - optional:
+            raise ValueError("creator approval fields mismatch")
+        identity = value["approver_identity"]
+        if not isinstance(identity, dict):
+            raise ValueError("approver_identity must be an object")
+        return cls(
+            approval_id=value["approval_id"], project_id=value["project_id"],
+            asset_id=value["asset_id"], operation_id=value["operation_id"],
+            transition=value["transition"],
+            approver_identity=CreatorIdentity(**identity),
+            decision=CreatorApprovalDecision(value["decision"]),
+            approved_at=datetime.fromisoformat(str(value["approved_at"]).replace("Z", "+00:00")),
+            scope=value["scope"], integrity_reference=value["integrity_reference"],
+            reason=value.get("reason"),
+        )
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
