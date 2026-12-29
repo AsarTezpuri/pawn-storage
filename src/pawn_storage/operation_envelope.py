@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from urllib.parse import quote
 
+from .lifecycle_evidence import LifecycleOperationEvidence
 from .persistence import (
     ContentsHTTPError, ContentsTransport, RegistrationConflictError,
     RegistrationContentError, RegistrationRemoteError,
@@ -52,6 +53,7 @@ class OperationEnvelope:
     status: OperationStatus = OperationStatus.PREPARED
     revision: int = 1
     evidence_references: tuple[str, ...] = ()
+    lifecycle_evidence: LifecycleOperationEvidence | None = None
     schema_version: int = 1
 
     def __post_init__(self) -> None:
@@ -81,6 +83,16 @@ class OperationEnvelope:
             raise ValueError("evidence_references must be a tuple of non-empty strings")
         if len(set(self.evidence_references)) != len(self.evidence_references):
             raise ValueError("evidence references must be unique")
+        if self.operation_type == "lifecycle":
+            if not isinstance(self.lifecycle_evidence, LifecycleOperationEvidence):
+                raise ValueError("lifecycle operation envelopes require typed lifecycle_evidence")
+            if (
+                self.lifecycle_evidence.operation_id != self.operation_id
+                or self.lifecycle_evidence.project_id != self.project_id
+            ):
+                raise ValueError("lifecycle evidence identity must match its operation envelope")
+        elif self.lifecycle_evidence is not None:
+            raise ValueError("lifecycle_evidence is only valid on lifecycle operation envelopes")
 
     def advance(
         self, target: OperationStatus, *, at: datetime, evidence_reference: str
@@ -129,8 +141,30 @@ class OperationEnvelope:
             evidence_references=self.evidence_references + (evidence_reference,),
         )
 
+    def with_lifecycle_evidence(
+        self, evidence: LifecycleOperationEvidence, *, at: datetime, evidence_reference: str
+    ) -> "OperationEnvelope":
+        if self.operation_type != "lifecycle":
+            raise ValueError("only lifecycle envelopes can update lifecycle evidence")
+        if evidence.operation_id != self.operation_id or evidence.project_id != self.project_id:
+            raise ValueError("lifecycle evidence identity must match operation envelope")
+        if self.status in {OperationStatus.AUDIT_COMMITTED, OperationStatus.RECONCILIATION_REQUIRED}:
+            raise ValueError("terminal or reconciliation-required envelope evidence cannot be changed")
+        if not isinstance(at, datetime) or at.tzinfo is None or at.utcoffset() is None or at < self.updated_at:
+            raise ValueError("evidence timestamp must be timezone-aware and monotonic")
+        if not isinstance(evidence_reference, str) or not evidence_reference.strip():
+            raise ValueError("evidence update requires a reference")
+        if evidence_reference in self.evidence_references:
+            raise ValueError("evidence reference must be new")
+        from dataclasses import replace
+        return replace(
+            self, lifecycle_evidence=evidence, updated_at=at,
+            revision=self.revision + 1,
+            evidence_references=self.evidence_references + (evidence_reference,),
+        )
+
     def to_dict(self) -> dict[str, object]:
-        return {
+        value: dict[str, object] = {
             "schema_version": self.schema_version, "operation_id": self.operation_id,
             "project_id": self.project_id, "operation_type": self.operation_type,
             "actor_id": self.actor_id, "created_at": self.created_at.astimezone(timezone.utc).isoformat(),
@@ -138,6 +172,9 @@ class OperationEnvelope:
             "status": self.status.value, "revision": self.revision,
             "evidence_references": list(self.evidence_references),
         }
+        if self.lifecycle_evidence is not None:
+            value["lifecycle_evidence"] = self.lifecycle_evidence.to_dict()
+        return value
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -151,7 +188,8 @@ class OperationEnvelope:
                 "actor_id", "created_at", "updated_at", "status", "revision",
                 "evidence_references",
             }
-            if not isinstance(value, dict) or set(value) != expected:
+            optional = {"lifecycle_evidence"}
+            if not isinstance(value, dict) or not expected.issubset(value) or set(value) - expected - optional:
                 raise ValueError("operation envelope fields mismatch")
             if not isinstance(value["evidence_references"], list):
                 raise ValueError("evidence_references must be an array")
@@ -163,6 +201,10 @@ class OperationEnvelope:
                 created_at=created, updated_at=updated,
                 status=OperationStatus(value["status"]), revision=value["revision"],
                 evidence_references=tuple(value["evidence_references"]),
+                lifecycle_evidence=(
+                    LifecycleOperationEvidence.from_dict(value["lifecycle_evidence"])
+                    if isinstance(value.get("lifecycle_evidence"), dict) else None
+                ),
                 schema_version=value["schema_version"],
             )
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
@@ -180,7 +222,7 @@ class GitHubContentsOperationEnvelopeStore:
 
     def __init__(
         self, *, owner: str, repository: str, branch: str,
-        transport: ContentsTransport, root: str = "operations",
+        transport: ContentsTransport, root: str = "operations/envelopes",
     ) -> None:
         for name, value in (("owner", owner), ("repository", repository), ("branch", branch), ("root", root)):
             if not isinstance(value, str) or not value.strip():
