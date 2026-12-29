@@ -89,6 +89,7 @@ def make_record(**changes):
         repository_path="assets/2026/12/29/asset.webp",
         preview_path="previews/2026/12/29/asset.webp",
         preview_size_bytes=128,
+        preview_sha256="c" * 64,
         status=AssetStatus.ACTIVE,
         operation_id="upload-op-1",
         created_at=NOW,
