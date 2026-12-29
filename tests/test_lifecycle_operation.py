@@ -609,3 +609,89 @@ def test_registry_remote_write_and_readback_uncertainty_requires_reconciliation(
     assert len(backend.create_calls) == 2
     assert len(backend.delete_calls) == 2
     assert records.record.status is AssetStatus.ACTIVE
+
+
+def test_concurrent_distinct_operations_for_same_asset_allow_only_one_revision_winner():
+    service, records, backend, envelopes, audit, _ = make_service()
+    start = Barrier(3)
+    results = []
+    errors = []
+
+    def invoke(operation_id):
+        try:
+            start.wait(timeout=5)
+            results.append(run(service, operation_id=operation_id))
+        except Exception as exc:
+            errors.append(exc)
+
+    workers = [
+        Thread(target=invoke, args=("lifecycle-op-concurrent-a",)),
+        Thread(target=invoke, args=("lifecycle-op-concurrent-b",)),
+    ]
+    for worker in workers:
+        worker.start()
+    start.wait(timeout=5)
+    for worker in workers:
+        worker.join(timeout=10)
+
+    assert all(not worker.is_alive() for worker in workers)
+    assert len(results) == 1
+    assert len(errors) == 1
+    assert isinstance(errors[0], LifecycleOperationConflictError)
+    assert "revision does not match" in str(errors[0])
+    assert records.record.status is AssetStatus.TRASH
+    assert records.record.operation_id in {
+        "lifecycle-op-concurrent-a", "lifecycle-op-concurrent-b"
+    }
+    assert len(envelopes.items) == 1
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
+    assert len(audit.events) == 1
+
+
+def test_permanent_delete_replay_with_changed_approval_payload_is_rejected():
+    service, records, backend, envelopes, audit, queue = make_service()
+    trashed = run(service)
+    operation_id = "lifecycle-op-permanent-replay"
+    approval = CreatorApproval(
+        approval_id="approval-original-0001", project_id="talesmith",
+        asset_id=trashed.record.asset_id, operation_id=operation_id,
+        transition="trash_to_permanently_deleted", approver_identity=IDENTITY,
+        decision=CreatorApprovalDecision.APPROVED, approved_at=NOW + timedelta(seconds=2),
+        scope="exact_asset_operation", integrity_reference="signed-proof-original",
+    )
+    permanent_service = LifecycleOperationCoordinator(
+        project_id="talesmith", record_store=records, envelope_store=envelopes,
+        object_executor=LifecycleObjectExecutor(backend), audit_store=audit,
+        mutation_queue=queue, dependency_graph_loader=lambda: [records.record],
+        destination_path_resolver=lambda record, target, role: f"unused/{role}/{record.asset_id}",
+        project_registration=make_registration(),
+        approval_verifier=RegisteredCreatorApprovalVerifier(AcceptApprovalProof()),
+        clock=lambda: NOW + timedelta(seconds=3),
+    )
+    args = dict(
+        asset_id=trashed.record.asset_id, target=AssetStatus.PERMANENTLY_DELETED,
+        operation_id=operation_id, expected_asset_revision=2,
+        reason="creator-approved permanent removal", actor=ACTOR,
+        at=NOW + timedelta(seconds=3),
+    )
+    result = permanent_service.execute(**args, creator_approval=approval)
+    assert result.status is OperationStatus.AUDIT_COMMITTED
+    assert len(backend.delete_calls) == 4
+    changed_approval = CreatorApproval(
+        approval_id="approval-altered-0001", project_id="talesmith",
+        asset_id=trashed.record.asset_id, operation_id=operation_id,
+        transition="trash_to_permanently_deleted", approver_identity=IDENTITY,
+        decision=CreatorApprovalDecision.APPROVED, approved_at=NOW + timedelta(seconds=2),
+        scope="exact_asset_operation", integrity_reference="signed-proof-altered",
+    )
+
+    with pytest.raises(
+        LifecycleOperationConflictError,
+        match="different approval or request payload",
+    ):
+        permanent_service.execute(**args, creator_approval=changed_approval)
+
+    assert records.record.status is AssetStatus.PERMANENTLY_DELETED
+    assert len(backend.delete_calls) == 4
+    assert len(audit.events) == 2
