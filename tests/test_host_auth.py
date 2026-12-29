@@ -115,3 +115,129 @@ def test_assertions_and_verified_contexts_are_immutable():
     )
     with pytest.raises(FrozenInstanceError):
         actor.project_id = "other-project"
+
+
+from pawn_storage.host_auth_hmac import (
+    HMACHostActorProofVerifier,
+    sign_host_actor_assertion,
+)
+
+
+HMAC_KEY = b"test-only-key-material-which-is-at-least-32-bytes"
+
+
+class KeyResolver:
+    def get_key(self, key_id):
+        return HMAC_KEY if key_id == "host-key-2026-01" else None
+
+
+class ReplayGuard:
+    def __init__(self):
+        self.claimed = set()
+
+    def claim_once(self, assertion_id, expires_at):
+        if assertion_id in self.claimed:
+            return False
+        self.claimed.add(assertion_id)
+        return True
+
+
+def signed_assertion(**changes):
+    values = {
+        "assertion_id": "signed-assertion-0001",
+        "actor_identity": IDENTITY,
+        "project_id": "talesmith",
+        "issued_at": NOW - timedelta(seconds=5),
+        "expires_at": NOW + timedelta(minutes=2),
+        "authentication_method": "oidc",
+        "proof_reference": "audit-trace-0001",
+        "host_issuer": "https://trusted-host.example",
+        "audience": "pawn-storage",
+        "key_id": "host-key-2026-01",
+    }
+    values.update(changes)
+    unsigned = HostActorAssertion(**values)
+    values["proof_signature"] = sign_host_actor_assertion(unsigned, HMAC_KEY)
+    return HostActorAssertion(**values)
+
+
+def build_hmac_verifier(replay_guard=None):
+    return HMACHostActorProofVerifier(
+        key_resolver=KeyResolver(),
+        replay_guard=replay_guard or ReplayGuard(),
+        expected_issuer="https://trusted-host.example",
+        expected_audience="pawn-storage",
+    )
+
+
+def test_hmac_verifier_accepts_valid_signature_and_claims_assertion_once():
+    guard = ReplayGuard()
+    verifier = build_hmac_verifier(guard)
+    signed = signed_assertion()
+    assert verifier.verify(signed) is True
+    assert verifier.verify(signed) is False
+
+
+@pytest.mark.parametrize("claim", ["host_issuer", "audience", "project_id", "key_id"])
+def test_hmac_verifier_rejects_tampered_signed_claims(claim):
+    signed = signed_assertion()
+    changes = {
+        "host_issuer": "https://attacker.example",
+        "audience": "other-service",
+        "project_id": "other-project",
+        "key_id": "unknown-key",
+    }
+    changed = HostActorAssertion(
+        assertion_id=signed.assertion_id,
+        actor_identity=signed.actor_identity,
+        project_id=changes.get("project_id", signed.project_id),
+        issued_at=signed.issued_at,
+        expires_at=signed.expires_at,
+        authentication_method=signed.authentication_method,
+        proof_reference=signed.proof_reference,
+        host_issuer=changes.get("host_issuer", signed.host_issuer),
+        audience=changes.get("audience", signed.audience),
+        key_id=changes.get("key_id", signed.key_id),
+        proof_signature=signed.proof_signature,
+    )
+    assert build_hmac_verifier().verify(changed) is False
+
+
+def test_hmac_verifier_rejects_changed_actor_and_expiry():
+    signed = signed_assertion()
+    changed_actor = HostActorAssertion(
+        assertion_id=signed.assertion_id,
+        actor_identity=CreatorIdentity(IDENTITY.issuer, "attacker"),
+        project_id=signed.project_id,
+        issued_at=signed.issued_at,
+        expires_at=signed.expires_at,
+        authentication_method=signed.authentication_method,
+        proof_reference=signed.proof_reference,
+        host_issuer=signed.host_issuer,
+        audience=signed.audience,
+        key_id=signed.key_id,
+        proof_signature=signed.proof_signature,
+    )
+    assert build_hmac_verifier().verify(changed_actor) is False
+    long_lived = signed_assertion(
+        issued_at=NOW - timedelta(minutes=10),
+        expires_at=NOW + timedelta(minutes=1),
+    )
+    assert build_hmac_verifier().verify(long_lived) is False
+
+
+def test_hmac_verifier_rejects_wrong_audience_and_short_keys():
+    with pytest.raises(ValueError, match="expected_audience"):
+        HMACHostActorProofVerifier(
+            key_resolver=KeyResolver(), replay_guard=ReplayGuard(),
+            expected_issuer="issuer", expected_audience="",
+        )
+    signed = signed_assertion()
+    verifier = HMACHostActorProofVerifier(
+        key_resolver=type("ShortKey", (), {"get_key": lambda self, key_id: b"short"})(),
+        replay_guard=ReplayGuard(), expected_issuer="https://trusted-host.example",
+        expected_audience="pawn-storage",
+    )
+    assert verifier.verify(signed) is False
+    with pytest.raises(ValueError, match="32 bytes"):
+        sign_host_actor_assertion(signed, b"short")
