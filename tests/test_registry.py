@@ -202,7 +202,7 @@ def test_preview_size_is_required_exactly_when_preview_path_exists():
     from dataclasses import replace
 
     record = make_record(preview_path=None, preview_size_bytes=None, preview_sha256=None)
-    with pytest.raises(ValueError, match="preview_size_bytes must be None"):
+    with pytest.raises(ValueError, match="preview size and SHA-256 must be None"):
         replace(record, preview_size_bytes=1)
     with pytest.raises(ValueError, match="preview_size_bytes must be a non-negative"):
         replace(record, preview_path="previews/asset.webp", preview_size_bytes=None, preview_sha256="c" * 64)
