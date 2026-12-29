@@ -57,8 +57,9 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] GitHub Actions test workflow exists.
 - [x] PR #8 lifecycle reason/fingerprint conformance merged.
 - [x] PR #9 trusted-host lifecycle orchestration design merged.
-- [x] PR #10 trusted-host actor authentication and PR #11 lifecycle coordinator merged to `main`.
-- [x] Latest coordinator test workflow: [run #52572175401](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52572175401), completed successfully on the exact PR #11 head before squash merge.
+- [x] PR #10 trusted-host actor authentication, PR #11 lifecycle coordinator, and PR #12 restore/permanent-delete end-to-end tests merged to `main`.
+- [x] PR #11 exact-head test workflow [run #52572175401](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52572175401) passed.
+- [x] PR #12 exact-head full test workflow [run #52572458031](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52572458031) passed; PR #12 squash-merged as `39124ada792780ec16a023c8e9a9a71cd9893f5cfb5c7b64dbb10d0cc1a9b578`.
 - [ ] Re-run CI on the current main head after subsequent runtime changes; the PR-head result validates the merged content, but main-head CI remains a separate check.
 
 ## 4. Implementation roadmap and outstanding work
@@ -72,12 +73,12 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Same operation ID is bound to request fingerprint, actor, revision, transition, reason and approval payload; mismatches rejected. Same completed request replay is covered by passing tests.
 - [x] Original and preview are executed independently using frozen paths; executor verifies destination size/SHA-256 and exact source absence.
 - [x] Per-object evidence is persisted when a binary phase fails; registry remains unchanged and operation is marked reconciliation-required in the tested partial-failure path.
-- [x] Registry transition occurs only after remote verification; permanent deletion code requires verified absence proofs for every stored object. Permanent-delete end-to-end validation remains outstanding.
+- [x] Registry transition occurs only after remote verification; permanent deletion code requires verified absence proofs for every stored object. PR #12 now tests the complete creator-approved permanent-delete path, including original and preview absence.
 - [x] Stable deterministic audit event ID and append-only idempotent audit store are wired after registry commit. Tested successful path and replay; audit uncertainty injection remains outstanding.
 
 ### End-to-end and adversarial tests
 - [x] Initial in-memory binary, registry, envelope and audit fakes added with coordinator success, replay and partial-binary uncertainty tests; more adversarial cases remain.
-- [x] Successful move-to-trash path tested; restore and permanent-delete end-to-end tests remain.
+- [x] Successful move-to-trash, Trash → Active restore, and creator-approved Trash → Permanently Deleted end-to-end paths tested in PR #12.
 - [x] Same-request replay and reason/revision conflict tests added; approval-payload conflict coverage remains.
 - [x] Focused missing/invalid/expired/cross-project actor-authentication tests and coordinator project-scope/expiry checks added; coordinator-level creator/dependency tests remain pending.
 - [x] Preview-side partial binary failure and reconciliation-required behavior tested; original-side and provider timeout cases remain.
@@ -112,7 +113,7 @@ Not confirmed as implemented end-to-end on current main:
 - [x] Baseline lifecycle coordinator joins envelope, object executor, registry CAS and audit append; complete recovery orchestration and all failure-path tests remain open.
 - [ ] Full recovery orchestration for ambiguous provider, registry and audit outcomes.
 - [ ] Host-level project lease held across the complete operation; current queue is process-local only.
-- [~] End-to-end in-memory test proves the successful active-to-trash sequence and selected failure/replay paths; restore, permanent-delete and broader failure-path coverage remain.
+- [~] End-to-end in-memory tests now cover trash, restore, permanent deletion, replay and selected partial-failure paths; broader recovery/failure-path coverage remains.
 - [ ] Trusted-host adapter and secure runtime configuration for application use.
 - [ ] TaleSmith integration tests against TS-assets contracts.
 - [ ] Controlled live-repository validation of upload, read-back, conditional mutation and absence proof, only after host/security boundary is ready.
@@ -152,5 +153,6 @@ Not confirmed as implemented end-to-end on current main:
 
 ## 8. Change log
 
-- **2026-12-29:** PR #10 merged trusted-host actor authentication and PR #11 merged the recoverable lifecycle coordinator baseline. PR #11 exact-head CI run #52572175401 passed. Added trusted-clock actor-expiry validation and a regression test before merge. Restore/permanent-delete and adversarial recovery coverage remain explicitly incomplete.
+- **2026-12-29:** PR #12 merged after exact-head full CI run #52572458031 passed. Added end-to-end in-memory tests for Trash → Active restore and creator-approved Trash → Permanently Deleted, verifying original and preview movement/absence and audit events. Squash merge: `39124ada792780ec16a023c8e9a9a71cd9893f5cfb5c7b64dbb10d0cc1a9b578`. Registry CAS conflict, audit uncertainty, timeout and broader adversarial recovery coverage remain open.
+- **2026-12-29:** PR #10 merged trusted-host actor authentication and PR #11 merged the recoverable lifecycle coordinator baseline. PR #11 exact-head CI run #52572175401 passed. Added trusted-clock actor-expiry validation and a regression test before merge.
 - **2026-12-29:** Initial audited plan created from current main, merged lifecycle fingerprint work, orchestration design, source/test inventory and observed CI state.
