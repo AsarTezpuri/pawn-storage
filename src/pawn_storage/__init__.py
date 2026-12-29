@@ -12,6 +12,10 @@ from .quota_admission import (
     QuotaOperationAlreadyResolvedError, StaleUsageSnapshotError,
 )
 from .mutation_queue import ProjectMutationQueue
+from .host_auth import (
+    AuthenticatedHostActor, HostActorAssertion, HostActorAuthenticationError,
+    HostActorProofVerifier, TrustedHostActorAuthenticator,
+)
 from .dependency_graph import (
     BlockingDependencyError, DependencyCycleError, DependencyGraph,
     DependencyGraphError, MissingBlockingDependencyError,
@@ -69,6 +73,8 @@ __all__ = [
     "MeasuredUsageSnapshot", "MissingUsageSnapshotError", "QuotaAdmissionConflictError",
     "QuotaAdmissionResult", "QuotaAdmissionService", "QuotaExceededError",
     "QuotaOperationAlreadyResolvedError", "StaleUsageSnapshotError", "ProjectMutationQueue",
+    "HostActorAssertion", "AuthenticatedHostActor", "HostActorAuthenticationError",
+    "HostActorProofVerifier", "TrustedHostActorAuthenticator",
     "AssetCreatorApprovalError", "AssetDependencyCheckError", "AssetLifecycleConflictError", "AssetLifecycleCoordinator", "AssetLifecycleReceipt",
     "AssetLifecycleReconciliationRequiredError", "AssetProjectMismatchError",
     "AssetRecordNotFoundError", "InvalidAssetTransitionError", "transition_asset_record",
