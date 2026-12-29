@@ -241,3 +241,46 @@ def test_hmac_verifier_rejects_wrong_audience_and_short_keys():
     assert verifier.verify(signed) is False
     with pytest.raises(ValueError, match="32 bytes"):
         sign_host_actor_assertion(signed, b"short")
+
+
+
+from pawn_storage.host_auth_key_provider import CallbackHostAssertionKeyResolver
+
+
+def test_callback_key_resolver_fetches_fresh_secret_on_every_lookup():
+    active = {"key-v1": b"a" * 32}
+    calls = []
+
+    def lookup(key_id):
+        calls.append(key_id)
+        return active.get(key_id)
+
+    resolver = CallbackHostAssertionKeyResolver(lookup)
+    assert resolver.get_key("key-v1") == b"a" * 32
+    active["key-v1"] = b"b" * 32
+    active["key-v2"] = b"c" * 32
+    assert resolver.get_key("key-v1") == b"b" * 32
+    assert resolver.get_key("key-v2") == b"c" * 32
+    del active["key-v1"]
+    assert resolver.get_key("key-v1") is None
+    assert calls == ["key-v1", "key-v1", "key-v2", "key-v1"]
+
+
+def test_callback_key_resolver_fails_closed_for_missing_short_or_failed_secrets():
+    resolver = CallbackHostAssertionKeyResolver(
+        lambda key_id: {"missing": None, "short": b"tiny"}.get(key_id)
+    )
+    assert resolver.get_key("missing") is None
+    assert resolver.get_key("short") is None
+    assert resolver.get_key("") is None
+    assert resolver.get_key("unknown") is None
+
+    def unavailable(_key_id):
+        raise RuntimeError("secret manager unavailable")
+
+    assert CallbackHostAssertionKeyResolver(unavailable).get_key("key-v1") is None
+
+
+def test_callback_key_resolver_requires_a_callable():
+    with pytest.raises(ValueError, match="callable"):
+        CallbackHostAssertionKeyResolver(None)
