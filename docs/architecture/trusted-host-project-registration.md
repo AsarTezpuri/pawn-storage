@@ -36,3 +36,20 @@ TrustedHostProjectContext.assert_fresh() allows a host adapter to enforce a boun
 - It does not implement an identity provider. Actor assertions continue through TrustedHostActorAuthenticator.
 - It does not provide a distributed lock. Initial deployment remains single-writer per project.
 - It does not authorize production initialization or destructive live operations.
+
+
+## Authenticated upload entrypoint
+
+TrustedHostAssetUploadService composes the resolver with the existing AssetUploadCoordinator without taking ownership of credentials or provider clients.
+
+For each upload it:
+1. requires an AuthenticatedHostActor; raw actor IDs or request-supplied identity strings are rejected;
+2. reloads the active project registration and checks the trusted-host context freshness bound;
+3. validates actor project scope and expiry;
+4. invokes the trusted-host coordinator factory with the validated context;
+5. requires the resulting coordinator to carry exactly the resolved registration;
+6. rechecks actor validity and context freshness immediately before delegating the upload.
+
+The coordinator factory is trusted application code. It must bind counter, quota, binary, and registry stores to the supplied registration and must not perform provider writes during construction. The existing AssetUploadCoordinator continues to validate the individual store repository/branch bindings and registered path roots before upload side effects.
+
+This entrypoint authenticates project scope, not business roles. If a deployment needs uploader/editor roles, those must be checked by a trusted-host authorization policy before calling this service. No identity provider, token storage, or credential transport is implemented here.
