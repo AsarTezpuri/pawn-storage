@@ -339,3 +339,20 @@ def test_unregistered_binary_path_is_rejected_before_any_binary_write():
         upload(coordinator, snapshot)
     assert binary.objects == {}
     assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.RELEASED
+
+
+def test_invalid_registry_timestamp_is_rejected_before_binary_side_effects():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    with pytest.raises(ValueError, match="original_created_at must be a timezone-aware"):
+        coordinator.upload(
+            "upload-op-invalid-time",
+            scope=AssetScope("story", "th.fu.mo.ni"),
+            purpose_code="bg", file_type_code="img",
+            original_filename="scene.webp", stored_filename="scene.bin",
+            mime_type="image/webp", extension=".webp",
+            original_content=b"original", snapshot=snapshot, message="upload",
+            original_created_at=datetime(2026, 12, 28),
+        )
+    assert binary.objects == {}
+    assert records.record is None
+    assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.RELEASED
