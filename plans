@@ -81,6 +81,10 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Post-merge `main` CI [run #52581760206](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52581760206) passed on PR #24 merge commit (342 tests).
 - [x] PR #25 exact-head full test workflow [run #52582398555](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52582398555) passed (349 tests); PR #25 squash-merged as `2acd29dc6cb9e0be5a011673b1f166879b6e82d02e1346514d7a29194671c855`.
 - [x] Post-merge `main` CI [run #52582504680](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52582504680) passed on PR #25 merge commit (349 tests).
+- [x] PR #26 exact-head full CI [run #52582796697](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52582796697) passed (352 tests); PR #26 squash-merged as `aba4171e7a258af0607cf40e614b7ee54cc3c2eaed4ef09ae0690a4e220bd905`.
+- [x] Post-merge `main` CI [run #52583170575](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52583170575) passed on PR #26 merge commit (352 tests).
+- [x] PR #27 exact-head full CI [run #52583453448](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52583453448) passed (357 tests); PR #27 squash-merged as `551119b7f6094d85f2f906d68f19b31e5cde3021de56ec23598b1187ac6814db`.
+- [x] Post-merge `main` CI [run #52583611452](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52583611452) passed on PR #27 merge commit (357 tests).
 
 ## 4. Implementation roadmap and outstanding work
 
@@ -109,8 +113,9 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Prove registry-CAS, ambiguous registry-write/read-back and audit-append uncertainty are never reported as success and do not repeat binary side effects. Original-object provider timeout and same-operation concurrent replay are also tested; remaining provider and different-operation contention cases are still open.
 
 ### Host and TaleSmith integration readiness
-- [ ] Define trusted-host adapter boundary without embedding credentials in source or repositories.
-- [~] Upload coordinator validates active project status, enabled catalogues, quota-ledger project ID, repository/branch bindings and registered path roots. Full trusted-host project-registration/configuration lifecycle remains open.
+- [x] Define trusted-host entrypoint boundaries for authenticated upload and lifecycle operations; factories receive freshly resolved, project-bound registration context and must not write during construction (PRs #25–#26).
+- [x] Pin the authoritative registration-store repository and path independently in trusted-host configuration; reject stores whose owner/repository/branch/path differ from the allowlist (PR #27).
+- [~] Upload/lifecycle coordinators validate active project status, actor scope/expiry, coordinator registration and configured store bindings. Concrete identity-provider proof verification, deployment credential injection/rotation, and production adapter factories remain open.
 - [x] Validate upload → binary verification → registry commit → combined quota accounting in-memory. PR #22 verifies original+preview quota is reserved once, binaries are SHA-256/size checked, registry is created only after verification, and ambiguous/partial outcomes retain quota for reconciliation. PR #23 injects mismatched existing binary paths and quota settlement failures before/after durable commit.
 - [x] Add registry-bound verified retrieval for original and optional preview bytes; validate project/asset identity and registry size/SHA-256. Trash retrieval requires explicit opt-in; permanently deleted assets are denied. PR #21 tests missing records/objects, cross-project records, invalid IDs, status gates and tampered bytes.
 - [ ] Connect TaleSmith to engine and TS-assets contracts using test/sandbox configuration.
@@ -137,7 +142,9 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Host-level project lease held across the complete operation; current queue is process-local only.
 - [~] End-to-end in-memory tests cover trash, restore, permanent deletion, replay, selected partial-failure paths, and upload→registry→quota. Upload operations with unresolved reservations are intentionally blocked pending manual reconciliation.
 - [x] Trusted-host project registration resolver reads the authoritative registration per protected operation, pins project/repository/branch against independent deployment configuration, rejects inactive/mismatched projects, and provides context freshness checks (PR #24).
-- [ ] Trusted-host adapter and secure runtime configuration for application use.
+- [x] Trusted-host upload and lifecycle entrypoints require authenticated actors, revalidate project scope/expiry around factory construction, and bind coordinators to the exact resolved registration (PRs #25–#26).
+- [x] Registration-store owner/repository/branch/path are now independently pinned and validated; untrusted registration storage locations fail closed (PR #27).
+- [~] Trusted-host adapter boundary is implemented; concrete provider/identity adapters and secure runtime configuration for application use remain open.
 - [ ] TaleSmith integration tests against TS-assets contracts.
 - [ ] Controlled live-repository validation of upload, read-back, conditional mutation and absence proof, only after host/security boundary is ready.
 - [ ] Production initialization and operational runbook.
@@ -175,6 +182,9 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Multi-host failure-injection tests pass.
 
 ## 8. Change log
+
+- **2026-12-29:** PR #27 merged after exact-head full CI run #52583453448 passed (357 tests); post-merge `main` CI run #52583611452 also passed (357 tests). TrustedHostProjectResolver now validates that its authoritative registration reader is bound to independently configured owner/repository/branch/path coordinates, preventing an injected store from silently reading another repository or path. Registration paths reject null bytes. Squash merge: `551119b7f6094d85f2f906d68f19b31e5cde3021de56ec23598b1187ac6814db`.
+- **2026-12-29:** PR #26 merged after exact-head full CI run #52582796697 passed (352 tests); post-merge `main` CI run #52583170575 also passed (352 tests). Added TrustedHostLifecycleService: requires AuthenticatedHostActor, resolves active project registration per operation, checks context freshness and actor scope/expiry before and after factory construction, enforces exact coordinator project/registration binding, and supplies trusted-host clock time. Role authorization and concrete identity-provider integration remain deployment responsibilities. Squash merge: `aba4171e7a258af0607cf40e614b7ee54cc3c2eaed4ef09ae0690a4e220bd905`.
 
 - **2026-12-29:** PR #25 merged after exact-head full CI run #52582398555 passed (349 tests); post-merge `main` CI run #52582504680 also passed (349 tests). Added `TrustedHostAssetUploadService`: requires verified `AuthenticatedHostActor`, reloads active project registration for each upload, checks registration freshness and project scope/expiry before and after trusted adapter construction, and rejects coordinators not bound to the exact resolved registration. Trusted factory remains responsible for constructing read-only adapters and enforcing business roles; no identity provider or credentials were added. Squash merge: `2acd29dc6cb9e0be5a011673b1f166879b6e82d02e1346514d7a29194671c855`.
 - **2026-12-29:** PR #24 merged after exact-head full CI run #52581652634 passed (342 tests); post-merge `main` CI run #52581760206 also passed (342 tests). Added `TrustedHostProjectResolver`, immutable `TrustedHostProjectContext`, per-operation registration reload, project/repository/branch allowlisting, inactive-project rejection, and bounded context freshness. Resolver is read-only and does not manage credentials or claim distributed locking. Squash merge: `b4096d5f1ed47311ec7b785949d2b6946d93b078bce40cbeac9428cb0f807579`.
