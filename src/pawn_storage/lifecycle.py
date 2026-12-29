@@ -173,15 +173,30 @@ def transition_asset_record(
             or approval.decision.value != "approved"
         ):
             raise InvalidAssetTransitionError("verified creator approval is not bound to this exact asset operation")
-        if not isinstance(verified_absent_paths, tuple) or any(
-            not isinstance(path, str) or not path.strip() for path in verified_absent_paths
-        ):
-            raise InvalidAssetTransitionError("verified_absent_paths must be a tuple of repository paths")
-        required_paths = {record.repository_path}
+        expected_objects = {"original": record.repository_path}
         if record.preview_path is not None:
-            required_paths.add(record.preview_path)
-        if not required_paths.issubset(set(verified_absent_paths)):
-            raise InvalidAssetTransitionError("remote absence must be verified for the original and stored preview")
+            expected_objects["preview"] = record.preview_path
+        if not isinstance(verified_absence_evidence, tuple) or any(
+            not isinstance(item, BinaryObjectAbsenceEvidence) for item in verified_absence_evidence
+        ):
+            raise InvalidAssetTransitionError(
+                "permanent deletion requires typed provider absence evidence for every stored object"
+            )
+        by_role = {item.role: item for item in verified_absence_evidence}
+        if len(by_role) != len(verified_absence_evidence) or set(by_role) != set(expected_objects):
+            raise InvalidAssetTransitionError(
+                "permanent deletion requires exactly one absence proof per stored original/preview object"
+            )
+        for role, expected_path in expected_objects.items():
+            proof = by_role[role]
+            if proof.path != expected_path or proof.result != "absent_verified":
+                raise InvalidAssetTransitionError(
+                    f"permanent deletion lacks exact verified absence proof for {role}"
+                )
+            if proof.verified_at < record.updated_at or proof.verified_at > transition_at:
+                raise InvalidAssetTransitionError(
+                    f"remote absence proof timestamp for {role} is outside the lifecycle operation window"
+                )
         if verified_creator_approval.verification_reference == evidence_reference:
             raise InvalidAssetTransitionError("creator approval and remote verification references must be distinct")
         return replace(
