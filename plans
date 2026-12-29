@@ -93,6 +93,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Post-merge `main` CI [run #52587041033](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52587041033) passed on PR #30 merge commit (379 tests).
 - [x] PR #31 exact-head full CI [run #52587527940](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52587527940) passed (382 tests); PR #31 squash-merged as `af569aae6cea5054020f1ce0cb8d869418d3d491c89d4f3a9a91a30f86c5ea13`.
 - [x] Post-merge `main` CI [run #52587638151](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52587638151) passed on PR #31 merge commit (382 tests).
+- [x] PR #32 documentation diff reviewed and merged as `917181ad4b5251102205e34c018252e2aa6e8f9e2d2e658a358c5968df3d2fc8`; exact-head CI [run #52587910501](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52587910501) passed (382 tests).
 
 ## 4. Implementation roadmap and outstanding work
 
@@ -191,6 +192,8 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Multi-host failure-injection tests pass.
 
 ## 8. Change log
+
+- **2026-12-29:** PR #32 documentation update merged after review; exact-head CI run #52587910501 passed (382 tests). Added `docs/architecture/github-contents-transport.md` describing injected runtime token provisioning, least-privilege permission boundaries, URL/redirect restrictions, ambiguous-write recovery and the limits of mocked validation. Refreshed README production blockers to reflect implemented upload/retrieval/quota orchestration while keeping TaleSmith host integration and production use gated. Squash merge: `917181ad4b5251102205e34c018252e2aa6e8f9e2d2e658a358c5968df3d2fc8`.
 
 - **2026-12-29:** PR #31 merged after exact-head full CI run #52587527940 passed (382 tests); post-merge `main` CI run #52587638151 also passed (382 tests). Added a stateful mocked GitHub Contents/Blobs API integration suite exercising the real registration store (create/read/CAS), binary store (upload/read/delete/exact absence), and audit store (idempotent append/replay) through `GitHubContentsHTTPTransport`. No live repository writes or credentials were used. Squash merge: `af569aae6cea5054020f1ce0cb8d869418d3d491c89d4f3a9a91a30f86c5ea13`.
 
