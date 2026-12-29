@@ -71,8 +71,9 @@ def test_lifecycle_envelope_cannot_omit_or_mismatch_lifecycle_evidence():
             operation_type="lifecycle", actor_id="creator-1",
             created_at=STAMP, updated_at=STAMP,
         )
+    mismatched = replace(lifecycle_evidence(), operation_id="operation-0002")
     with pytest.raises(ValueError, match="identity must match"):
-        replace(envelope(), operation_type="lifecycle", lifecycle_evidence=lifecycle_evidence())
+        replace(envelope(), operation_type="lifecycle", lifecycle_evidence=mismatched)
 
 
 def test_envelope_advances_only_one_verified_checkpoint():
