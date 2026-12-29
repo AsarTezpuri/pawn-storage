@@ -65,21 +65,21 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 ### Lifecycle coordinator and trusted host
 - [ ] Inspect/freeze current interfaces: lifecycle, object executor, envelope store, evidence, registry, audit and mutation queue.
 - [~] Typed trusted-host actor assertion, proof-verifier contract and expiring project-scoped authenticated context implemented on PR branch; fail-closed tests added. Pending CI and merge before marking complete.
-- [ ] Implement `LifecycleOperationCoordinator` with injected dependencies.
-- [ ] Persist `prepared` intent before any provider side effect; avoid nested mutation-queue acquisition/deadlock.
-- [ ] Implement checkpoints: `prepared → remote_started → remote_verified → registry_committed → audit_committed`.
-- [ ] Enforce operation-ID/fingerprint replay rules.
-- [ ] Coordinate original and preview independently; verify destination size/SHA-256 and exact source absence.
-- [ ] Persist per-object evidence for partial/uncertain outcomes.
-- [ ] Commit registry only after all applicable remote objects are verified; tombstone only after every stored object is proven absent.
-- [ ] Append immutable audit event with stable event ID; reconcile uncertain append without repeating binary actions.
+- [~] Implemented `LifecycleOperationCoordinator` on the current PR branch: authenticated actor binding, full project mutation lease, durable envelope checkpoints, binary move/delete verification, registry CAS and stable audit event ID. Pending CI, review and merge.
+- [~] Coordinator persists `prepared` before provider calls and holds the project mutation lease across the workflow without nesting the existing non-reentrant lifecycle coordinator queue. Pending validation.
+- [~] Coordinator implements the ordered checkpoints `prepared → remote_started → remote_verified → registry_committed → audit_committed`; ambiguous binary outcomes are flagged for reconciliation. Pending CI and failure-injection expansion.
+- [~] Same operation ID is bound to request fingerprint, actor, revision, transition, reason and approval payload; mismatches rejected. Same completed request replays idempotently. Pending CI.
+- [~] Original and preview are executed independently using frozen paths; executor verifies destination size/SHA-256 and exact source absence. Pending CI.
+- [~] Per-object evidence is persisted when a binary phase fails; registry remains unchanged and operation is marked reconciliation-required. Pending CI.
+- [~] Registry transition occurs only after remote verification; permanent deletion requires verified absence proofs for every stored object. Pending CI.
+- [~] Stable deterministic audit event ID and append-only idempotent audit store are wired after registry commit. Retry path reuses envelope checkpoint and does not repeat binary operations. Pending CI.
 
 ### End-to-end and adversarial tests
-- [ ] Add simulated/in-memory binary, registry, envelope and audit stores.
-- [ ] Test successful move-to-trash, restore and permanent-delete flows.
-- [ ] Test same-fingerprint replay and different-fingerprint conflict.
+- [~] Initial in-memory binary, registry, envelope and audit fakes added with coordinator success, replay and uncertainty tests; more adversarial cases remain.
+- [~] Successful move-to-trash path tested; restore and permanent-delete end-to-end tests remain.
+- [~] Same-request replay and reason/revision conflict tests added; approval-payload conflict coverage remains.
 - [~] Focused missing/invalid/expired/cross-project actor-authentication tests added on PR branch; coordinator-level actor/creator/dependency tests remain pending.
-- [ ] Test partial original/preview outcomes and provider timeouts/ambiguous responses.
+- [~] Preview-side partial binary failure and reconciliation-required behavior tested; original-side and provider timeout cases remain.
 - [ ] Test registry CAS conflict and audit append uncertainty.
 - [ ] Test concurrent same-asset operations under single-writer boundary.
 - [ ] Prove uncertain states are never reported as success and destructive actions are never blindly repeated.
