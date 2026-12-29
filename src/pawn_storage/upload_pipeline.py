@@ -236,12 +236,17 @@ class AssetUploadCoordinator:
                 duplicate=DuplicateMetadata(),
                 dependencies=dependencies,
             )
-        except Exception:
-            self._resolve_quota(
-                operation_id, QuotaReservationStatus.RELEASED,
-                f"preflight-failed:no-binary-write:{operation_id}",
-            )
-            raise
+        except Exception as preflight_error:
+            try:
+                self._resolve_quota(
+                    operation_id, QuotaReservationStatus.RELEASED,
+                    f"preflight-failed:no-binary-write:{operation_id}",
+                )
+            except Exception as settlement_error:
+                raise AssetUploadReconciliationRequiredError(
+                    "preflight failed before binary writes, but quota release is unconfirmed"
+                ) from settlement_error
+            raise preflight_error
 
         recovered: list[str] = []
         try:
