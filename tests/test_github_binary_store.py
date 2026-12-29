@@ -151,7 +151,7 @@ def test_repository_permission_error_is_never_treated_as_absence():
     store, transport = make_store()
     transport.fail_repository_access = 403
     with pytest.raises(BinaryObjectPermissionError, match="authenticated access"):
-        store.verify_absent("trash/missing.bin")
+        store.verify_absent("trash/missing.bin", role="original")
 
 
 def test_existing_object_is_not_reported_absent():
