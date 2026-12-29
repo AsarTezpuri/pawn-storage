@@ -37,6 +37,8 @@ class MemoryQuotaStore:
     def __init__(self):
         self.stored = None
         self.version = 0
+        self.fail_before_update = False
+        self.fail_after_update = False
     def load(self):
         return self.stored
     def create(self, ledger, *, message):
@@ -45,7 +47,14 @@ class MemoryQuotaStore:
     def update(self, ledger, *, expected_sha, message):
         if self.stored is None or self.stored.blob_sha != expected_sha:
             raise AssertionError("stale quota ledger update")
-        return self._save(ledger)
+        if self.fail_before_update:
+            self.fail_before_update = False
+            raise RuntimeError("quota settlement failed before commit")
+        result = self._save(ledger)
+        if self.fail_after_update:
+            self.fail_after_update = False
+            raise RuntimeError("quota settlement acknowledgement lost")
+        return result
     def _save(self, ledger):
         self.version += 1
         self.stored = StoredQuotaReservationLedger(ledger, f"quota-{self.version}")
@@ -356,3 +365,44 @@ def test_invalid_registry_timestamp_is_rejected_before_binary_side_effects():
     assert binary.objects == {}
     assert records.record is None
     assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.RELEASED
+
+
+def test_binary_path_collision_with_different_bytes_is_not_accepted_as_recovery():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    path = "assets/ts-th.fu.mo.ni-bg-img-2912.0001.bin"
+    binary.objects[path] = b"foreign bytes"
+
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="partial outcome"):
+        upload(coordinator, snapshot, preview=None)
+
+    assert binary.objects[path] == b"foreign bytes"
+    assert records.record is None
+    assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.RECONCILIATION_REQUIRED
+    assert binary.calls.count(("create", path)) == 1
+    assert binary.calls.count(("inspect", path)) == 1
+
+
+def test_quota_settlement_failure_before_commit_preserves_verified_asset_for_reconciliation():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    quota.fail_before_update = True
+
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="quota settlement is unconfirmed"):
+        upload(coordinator, snapshot)
+
+    assert records.record is not None
+    assert len(binary.objects) == 2
+    assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.RESERVED
+    assert quota.stored.ledger.reserved_bytes == len(b"original") + len(b"preview")
+
+
+def test_quota_settlement_acknowledgement_loss_is_reported_without_reupload():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    quota.fail_after_update = True
+
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="quota settlement is unconfirmed"):
+        upload(coordinator, snapshot)
+
+    assert records.record is not None
+    assert len(binary.objects) == 2
+    assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.COMMITTED
+    assert quota.stored.ledger.reserved_bytes == 0
