@@ -191,6 +191,23 @@ def test_permanent_delete_requires_distinct_creator_and_remote_evidence():
         )
 
 
+
+def test_coordinator_fails_closed_when_dependency_snapshot_cannot_be_loaded():
+    store = MemoryStore(make_record())
+    service = AssetLifecycleCoordinator(
+        store, project_id="talesmith", mutation_queue=ProjectMutationQueue(),
+        dependency_graph_loader=lambda: (_ for _ in ()).throw(RuntimeError("catalog unavailable")),
+    )
+    with pytest.raises(AssetDependencyCheckError, match="complete current dependency graph"):
+        service.transition(
+            target=AssetStatus.TRASH, actor_id="creator", reason="archive",
+            transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
+            verified_repository_path="trash/asset.webp",
+            verified_preview_path="trash/preview.webp",
+        )
+    assert store.update_calls == 0
+
+
 def test_coordinator_serializes_and_persists_under_project_queue():
     service, store, queue = coordinator()
     result = service.transition(
