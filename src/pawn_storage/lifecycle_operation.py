@@ -487,8 +487,34 @@ class LifecycleOperationCoordinator:
                             "binary operations will not be repeated"
                         ) from exc
                     except RegistrationRemoteError as exc:
-                        check = self.record_store.load()
+                        # A remote write can commit while its acknowledgement is lost.
+                        # Confirm the exact target record before advancing. If the
+                        # read-back itself is unavailable or inconclusive, persist a
+                        # reconciliation gate so replay cannot blindly repeat the
+                        # registry mutation after already-completed binary effects.
+                        try:
+                            check = self.record_store.load()
+                        except Exception as inspect_error:
+                            flagged = stored_envelope.envelope.require_reconciliation(
+                                at=at,
+                                evidence_reference=f"{operation_id}:registry-outcome-unknown",
+                            )
+                            self._persist_envelope(
+                                stored_envelope, flagged,
+                                message="Flag uncertain lifecycle registry write outcome",
+                            )
+                            raise LifecycleOperationReconciliationRequiredError(
+                                "registry write outcome and read-back are uncertain after remote verification"
+                            ) from inspect_error
                         if check is None or check.record != updated_record:
+                            flagged = stored_envelope.envelope.require_reconciliation(
+                                at=at,
+                                evidence_reference=f"{operation_id}:registry-outcome-unconfirmed",
+                            )
+                            self._persist_envelope(
+                                stored_envelope, flagged,
+                                message="Flag unconfirmed lifecycle registry write outcome",
+                            )
                             raise LifecycleOperationReconciliationRequiredError(
                                 "registry write outcome is uncertain after remote verification"
                             ) from exc
