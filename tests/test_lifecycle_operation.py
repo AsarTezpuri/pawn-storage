@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 import hashlib
+from threading import Barrier, Thread
 
 import pytest
 
@@ -521,3 +522,35 @@ def test_original_object_timeout_after_provider_acceptance_blocks_automatic_repl
     assert len(backend.create_calls) == 1
     assert not backend.delete_calls
     assert records.record.status is AssetStatus.ACTIVE
+
+
+def test_concurrent_same_operation_replay_serializes_without_duplicate_side_effects():
+    service, records, backend, envelopes, audit, _ = make_service()
+    start = Barrier(3)
+    results = []
+    errors = []
+
+    def invoke():
+        try:
+            start.wait(timeout=5)
+            results.append(run(service))
+        except Exception as exc:
+            errors.append(exc)
+
+    workers = [Thread(target=invoke) for _ in range(2)]
+    for worker in workers:
+        worker.start()
+    start.wait(timeout=5)
+    for worker in workers:
+        worker.join(timeout=10)
+
+    assert all(not worker.is_alive() for worker in workers)
+    assert not errors
+    assert len(results) == 2
+    assert results[0].record == results[1].record
+    assert all(result.status is OperationStatus.AUDIT_COMMITTED for result in results)
+    assert records.record.status is AssetStatus.TRASH
+    assert len(envelopes.items) == 1
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
+    assert len(audit.events) == 1
