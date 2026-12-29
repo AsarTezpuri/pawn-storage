@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from pawn_storage.lifecycle_evidence import LifecycleObjectEvidence, LifecycleOperationEvidence
 from pawn_storage.operation_envelope import (
     GitHubContentsOperationEnvelopeStore, OperationEnvelope, OperationStatus,
 )
@@ -11,12 +12,67 @@ from pawn_storage.persistence import ContentsHTTPError, RegistrationConflictErro
 STAMP = datetime(2026, 12, 29, 10, tzinfo=timezone.utc)
 
 
+
+def lifecycle_evidence():
+    return LifecycleOperationEvidence(
+        project_id="talesmith", operation_id="operation-0001",
+        asset_id="ts-th.fu.mo.ni-bg-img-2912.0001",
+        transition="trash_to_active", from_status="trash", to_status="active",
+        expected_asset_revision=4, request_fingerprint="a" * 64, approval=None,
+        objects=(
+            LifecycleObjectEvidence(
+                role="original", result="present_verified", provider_id="github:AsarTezpuri/TS-assets@main",
+                object_path="assets/restored.webp", source_path="trash/assets/item.webp",
+                destination_path="assets/restored.webp", byte_length=10, sha256="b" * 64,
+                verification_method="read_back_sha256", verified_at=STAMP,
+                provider_response_reference="blob-sha-1",
+            ),
+            LifecycleObjectEvidence(
+                role="preview", result="intentionally_absent", provider_id=None,
+                object_path=None, source_path=None, destination_path=None,
+                byte_length=None, sha256=None, verification_method="not_applicable",
+                verified_at=STAMP, provider_response_reference="not_applicable",
+            ),
+        ),
+    )
+
+
 def envelope():
     return OperationEnvelope(
         operation_id="operation-0001", project_id="talesmith",
         operation_type="asset-upload", actor_id="creator-1",
         created_at=STAMP, updated_at=STAMP,
     )
+
+
+
+def test_lifecycle_envelope_persists_typed_evidence_and_request_fingerprint():
+    item = OperationEnvelope(
+        operation_id="operation-0001", project_id="talesmith",
+        operation_type="lifecycle", actor_id="creator-1",
+        created_at=STAMP, updated_at=STAMP, lifecycle_evidence=lifecycle_evidence(),
+    )
+    restored = OperationEnvelope.from_json(item.to_json())
+    assert restored == item
+    assert restored.lifecycle_evidence.request_fingerprint == "a" * 64
+    updated_evidence = lifecycle_evidence()
+    updated = item.with_lifecycle_evidence(
+        updated_evidence, at=STAMP, evidence_reference="evidence-updated",
+    )
+    assert updated.revision == 2
+    assert updated.lifecycle_evidence == updated_evidence
+
+
+def test_lifecycle_envelope_cannot_omit_or_mismatch_lifecycle_evidence():
+    from dataclasses import replace
+    with pytest.raises(ValueError, match="require typed lifecycle_evidence"):
+        OperationEnvelope(
+            operation_id="operation-0001", project_id="talesmith",
+            operation_type="lifecycle", actor_id="creator-1",
+            created_at=STAMP, updated_at=STAMP,
+        )
+    with pytest.raises(ValueError, match="identity must match"):
+        replace(envelope(), operation_type="lifecycle", lifecycle_evidence=lifecycle_evidence())
 
 
 def test_envelope_advances_only_one_verified_checkpoint():
