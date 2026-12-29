@@ -184,6 +184,20 @@ class QuotaReservationLedger:
             raise ValueError("quota reservation operation ID was not found")
         return QuotaReservationLedger(self.project_id, tuple(updated), self.schema_version)
 
+    def committed_bytes_after(self, snapshot_verified_at: datetime) -> int:
+        """Committed bytes not yet represented by the supplied inventory snapshot.
+
+        A snapshot timestamp equal to a commit timestamp is treated
+        conservatively as stale with respect to that commit.
+        """
+        _aware("snapshot_verified_at", snapshot_verified_at)
+        return sum(
+            item.size_bytes for item in self.reservations
+            if item.status == QuotaReservationStatus.COMMITTED
+            and item.resolved_at is not None
+            and item.resolved_at >= snapshot_verified_at
+        )
+
     def to_dict(self) -> dict[str, object]:
         return {
             "schema_version": self.schema_version,
