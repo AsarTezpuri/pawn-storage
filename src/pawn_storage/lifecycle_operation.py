@@ -80,6 +80,20 @@ class LifecycleOperationCoordinator:
     deliberately does not claim a distributed transaction or multi-host lock.
     """
 
+    @staticmethod
+    def _assert_project_store_binding(name: str, store: object, registration: ProjectRegistration) -> None:
+        """Fail closed when a lifecycle adapter targets another project repository."""
+        expected = {
+            "owner": registration.repository_owner,
+            "repository": registration.repository_name,
+            "branch": registration.default_branch,
+        }
+        for attribute, value in expected.items():
+            if getattr(store, attribute, None) != value:
+                raise ValueError(
+                    f"{name} {attribute} does not match trusted project registration"
+                )
+
     def __init__(
         self,
         *,
@@ -119,6 +133,13 @@ class LifecycleOperationCoordinator:
             approval_verifier, RegisteredCreatorApprovalVerifier
         ):
             raise ValueError("approval_verifier must be a RegisteredCreatorApprovalVerifier")
+        if project_registration is not None:
+            self._assert_project_store_binding("record_store", record_store, project_registration)
+            self._assert_project_store_binding("envelope_store", envelope_store, project_registration)
+            self._assert_project_store_binding(
+                "binary backend", object_executor.backend, project_registration
+            )
+            self._assert_project_store_binding("audit_store", audit_store, project_registration)
         self.project_id = project_id
         self.record_store = record_store
         self.envelope_store = envelope_store
