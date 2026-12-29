@@ -21,7 +21,7 @@ def make_record():
         repository_path="assets/2026/12/29/ts-th.fu.mo.ni-bg-img-2912.0001.webp",
         preview_path=None, status=AssetStatus.ACTIVE, operation_id="operation-001",
         created_at=NOW, updated_at=NOW, revision=1, duplicate=DuplicateMetadata(),
-        dependencies=(DependencyReference("scene", "scene-12"),),
+        dependencies=(DependencyReference("informational", "scene-12"),),
     )
 
 class FakeTransport:
