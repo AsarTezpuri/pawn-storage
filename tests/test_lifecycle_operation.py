@@ -24,7 +24,7 @@ from pawn_storage.mutation_queue import ProjectMutationQueue
 from pawn_storage.operation_envelope import (
     OperationEnvelope, OperationStatus, StoredOperationEnvelope,
 )
-from pawn_storage.persistence import RegistrationConflictError
+from pawn_storage.persistence import RegistrationConflictError, RegistrationRemoteError
 from pawn_storage.project import CreatorIdentity, ProjectRegistration, ProjectStatus
 from pawn_storage.quota import QuotaPolicy
 from pawn_storage.registry import (
@@ -65,9 +65,15 @@ class MemoryRecordStore:
     def __init__(self, record):
         self.record, self.sha = record, "record-sha-1"
         self.fail_update_once = False
+        self.fail_remote_before_update_once = False
+        self.fail_remote_after_update_once = False
+        self.fail_load_once = False
         self.update_calls = 0
 
     def load(self):
+        if self.fail_load_once:
+            self.fail_load_once = False
+            raise RegistrationRemoteError("simulated registry read-back outage")
         if self.record is None:
             return None
         return type("Stored", (), {"record": self.record, "blob_sha": self.sha})()
@@ -79,8 +85,14 @@ class MemoryRecordStore:
             raise RegistrationConflictError("simulated registry CAS conflict")
         if expected_sha != self.sha:
             raise RegistrationConflictError("stale registry SHA")
+        if self.fail_remote_before_update_once:
+            self.fail_remote_before_update_once = False
+            raise RegistrationRemoteError("simulated lost/ambiguous registry write response")
         self.record = record
         self.sha = "record-sha-2"
+        if self.fail_remote_after_update_once:
+            self.fail_remote_after_update_once = False
+            raise RegistrationRemoteError("simulated registry commit with lost acknowledgement")
         return self.sha
 
 
@@ -554,3 +566,46 @@ def test_concurrent_same_operation_replay_serializes_without_duplicate_side_effe
     assert len(backend.create_calls) == 2
     assert len(backend.delete_calls) == 2
     assert len(audit.events) == 1
+
+
+def test_registry_remote_acknowledgement_loss_is_resolved_by_exact_readback():
+    service, records, backend, envelopes, audit, _ = make_service()
+    records.fail_remote_after_update_once = True
+
+    result = run(service)
+
+    assert result.status is OperationStatus.AUDIT_COMMITTED
+    assert records.record.status is AssetStatus.TRASH
+    assert envelopes.load("lifecycle-op-0001").envelope.status is OperationStatus.AUDIT_COMMITTED
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
+    assert len(audit.events) == 1
+
+
+def test_registry_remote_write_and_readback_uncertainty_requires_reconciliation():
+    service, records, backend, envelopes, audit, _ = make_service()
+    records.fail_remote_before_update_once = True
+    records.fail_load_once = True
+
+    with pytest.raises(
+        LifecycleOperationReconciliationRequiredError,
+        match="registry write outcome and read-back are uncertain",
+    ):
+        run(service)
+
+    stored = envelopes.load("lifecycle-op-0001")
+    assert stored.envelope.status is OperationStatus.RECONCILIATION_REQUIRED
+    assert records.record.status is AssetStatus.ACTIVE
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
+    assert not audit.events
+
+    with pytest.raises(
+        LifecycleOperationReconciliationRequiredError,
+        match="flagged for reconciliation",
+    ):
+        run(service, at=NOW + timedelta(seconds=2))
+
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
+    assert records.record.status is AssetStatus.ACTIVE
