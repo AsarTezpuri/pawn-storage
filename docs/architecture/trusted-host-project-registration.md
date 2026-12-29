@@ -10,9 +10,9 @@ The deployment must pin:
 - stable project_id;
 - asset repository owner and repository name;
 - default branch;
-- the authoritative registration-store location and authenticated transport.
+- the authoritative registration-store location (repository owner, repository name, branch, and exact registration path) and authenticated transport.
 
-The owner/repository/branch values are independent trusted-host configuration. They are not copied from an upload request and are not accepted blindly from the registration document.
+The owner/repository/branch/path values are independent trusted-host configuration. They are not copied from an upload request and are not accepted blindly from the registration document. TrustedHostProjectResolver verifies that the injected registration store itself is configured for those exact coordinates before it ever reads; a correct-looking registration document returned from the wrong repository or path is not sufficient.
 
 ## Resolution sequence
 

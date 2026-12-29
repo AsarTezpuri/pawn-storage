@@ -42,10 +42,14 @@ def registration(**changes):
 
 
 class RegistrationStore:
-    def __init__(self, stored=None, error=None):
+    def __init__(self, stored=None, error=None, **binding):
         self.stored = stored
         self.error = error
         self.calls = 0
+        self.owner = binding.get("owner", "AsarTezpuri")
+        self.repository = binding.get("repository", "TS-assets")
+        self.branch = binding.get("branch", "main")
+        self.path = binding.get("path", "registry/project.json")
 
     def load(self):
         self.calls += 1
@@ -61,6 +65,7 @@ def resolver(store, **changes):
         repository_owner="AsarTezpuri",
         repository_name="TS-assets",
         default_branch="main",
+        registration_path="registry/project.json",
         clock=lambda: NOW,
     )
     values.update(changes)
@@ -349,3 +354,23 @@ def test_trusted_host_lifecycle_rejects_coordinator_for_another_registration():
         service.execute(authenticated_actor(), asset_id="asset", target="trash",
                         operation_id="op", expected_asset_revision=1, reason="test")
     assert made[0].calls == []
+
+
+@pytest.mark.parametrize(
+    "binding",
+    [
+        {"owner": "attacker"},
+        {"repository": "other-assets"},
+        {"branch": "untrusted"},
+        {"path": "other/project.json"},
+    ],
+)
+def test_registration_store_itself_must_match_trusted_host_repository_and_path(binding):
+    store = RegistrationStore(StoredProjectRegistration(registration(), "blob-123"), **binding)
+    with pytest.raises(TrustedProjectBindingError, match="registration store"):
+        resolver(store)
+
+
+def test_registration_path_must_be_safe_and_repository_relative():
+    with pytest.raises(ValueError, match="safe repository-relative"):
+        resolver(RegistrationStore(), registration_path="../outside.json")

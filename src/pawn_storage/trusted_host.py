@@ -79,6 +79,7 @@ class TrustedHostProjectResolver:
         repository_owner: str,
         repository_name: str,
         default_branch: str,
+        registration_path: str,
         clock: Callable[[], datetime],
     ) -> None:
         if store is None or not callable(getattr(store, "load", None)):
@@ -88,9 +89,30 @@ class TrustedHostProjectResolver:
             ("repository_owner", repository_owner),
             ("repository_name", repository_name),
             ("default_branch", default_branch),
+            ("registration_path", registration_path),
         ):
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} must be non-empty")
+        if (
+            not isinstance(registration_path, str)
+            or registration_path.startswith("/")
+            or "\\" in registration_path
+            or "\x00" in registration_path
+            or any(part in {"", ".", ".."} for part in registration_path.split("/"))
+        ):
+            raise ValueError("registration_path must be a safe repository-relative POSIX path")
+        expected_store_binding = {
+            "owner": repository_owner,
+            "repository": repository_name,
+            "branch": default_branch,
+            "path": registration_path,
+        }
+        for attribute, expected in expected_store_binding.items():
+            actual = getattr(store, attribute, None)
+            if actual != expected:
+                raise TrustedProjectBindingError(
+                    f"registration store {attribute} does not match trusted-host configuration"
+                )
         if not callable(clock):
             raise ValueError("clock must be callable")
         self.store = store
@@ -98,6 +120,7 @@ class TrustedHostProjectResolver:
         self.repository_owner = repository_owner
         self.repository_name = repository_name
         self.default_branch = default_branch
+        self.registration_path = registration_path
         self.clock = clock
 
     def load_active(self) -> TrustedHostProjectContext:
