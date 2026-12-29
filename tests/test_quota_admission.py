@@ -253,3 +253,45 @@ def test_ambiguous_binary_create_keeps_quota_reserved_until_reconciliation():
         resolved_at=NOW + timedelta(seconds=1), evidence="remote-inspection:sha256-match",
     )
     assert reconciled.reserved_bytes == 0
+
+
+def test_committed_uploads_after_snapshot_remain_counted_until_inventory_refresh():
+    app, store, _ = service()
+    first = app.admit("first-upload", 120, snapshot=snapshot(active=100), now=NOW)
+    store.ledger = first.ledger.resolve(
+        "first-upload", outcome=QuotaReservationStatus.COMMITTED,
+        resolved_at=NOW + timedelta(seconds=1), evidence="verified registry and binary",
+    )
+
+    # The old snapshot predates the committed upload, so the new admission
+    # must continue counting those 120 bytes even though they are no longer reserved.
+    second = app.admit(
+        "second-upload", 30,
+        snapshot=snapshot(active=100, verified_at=NOW),
+        now=NOW + timedelta(seconds=2),
+    )
+    assert second.outstanding_reserved_bytes == 150
+    assert second.effective_usage_bytes == 250
+    assert second.projected_usage_bytes == 280
+
+    # A verified inventory snapshot taken after the commit already includes it.
+    refreshed = app.admit(
+        "third-upload", 30,
+        snapshot=snapshot(active=220, verified_at=NOW + timedelta(seconds=2)),
+        now=NOW + timedelta(seconds=3),
+    )
+    assert refreshed.outstanding_reserved_bytes == 30
+    assert refreshed.effective_usage_bytes == 250
+    assert refreshed.projected_usage_bytes == 280
+
+
+def test_committed_bytes_equal_to_snapshot_timestamp_are_counted_conservatively():
+    app, store, _ = service()
+    first = app.admit("same-time-upload", 40, snapshot=snapshot(), now=NOW)
+    store.ledger = first.ledger.resolve(
+        "same-time-upload", outcome=QuotaReservationStatus.COMMITTED,
+        resolved_at=NOW, evidence="verified",
+    )
+    result = app.admit("next", 1, snapshot=snapshot(verified_at=NOW), now=NOW)
+    assert result.outstanding_reserved_bytes == 41
+    assert result.effective_usage_bytes == 41
