@@ -6,9 +6,12 @@ from dataclasses import dataclass
 from datetime import datetime
 import re
 
+from .asset_id import AssetId
 from .creator_approval import CreatorApproval
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$")
+_PROJECT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{1,62}$")
 _TRANSITIONS = {
     "active_to_trash": ("active", "trash"),
     "trash_to_active": ("trash", "active"),
@@ -76,6 +79,15 @@ class LifecycleObjectEvidence:
 
     @classmethod
     def from_dict(cls, value: dict[str, object]) -> "LifecycleObjectEvidence":
+        if not isinstance(value, dict):
+            raise ValueError("lifecycle object evidence must be an object")
+        required = {
+            "role", "result", "provider_id", "object_path", "source_path",
+            "destination_path", "byte_length", "sha256", "verification_method",
+            "verified_at", "provider_response_reference",
+        }
+        if set(value) != required:
+            raise ValueError("lifecycle object evidence fields mismatch")
         return cls(
             role=value["role"], result=value["result"], provider_id=value["provider_id"],
             object_path=value["object_path"], source_path=value["source_path"],
@@ -96,14 +108,16 @@ class BulkManifestBinding:
     transition: str
 
     def __post_init__(self) -> None:
-        if not isinstance(self.manifest_id, str) or len(self.manifest_id) < 8:
-            raise ValueError("manifest_id must be a safe identifier")
+        if not isinstance(self.manifest_id, str) or not _SAFE_ID.fullmatch(self.manifest_id):
+            raise ValueError("manifest_id must be an 8-128 character safe identifier")
+        try:
+            AssetId.parse(self.target_asset_id)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("target_asset_id must be a canonical TS-assets Asset ID") from exc
         if not isinstance(self.manifest_digest, str) or not _SHA256.fullmatch(self.manifest_digest):
             raise ValueError("manifest_digest must be a lowercase SHA-256 digest")
         if isinstance(self.target_count, bool) or not isinstance(self.target_count, int) or self.target_count < 1:
             raise ValueError("target_count must be positive")
-        if not isinstance(self.target_asset_id, str) or not self.target_asset_id:
-            raise ValueError("target_asset_id is required")
         if isinstance(self.target_expected_revision, bool) or not isinstance(self.target_expected_revision, int) or self.target_expected_revision < 1:
             raise ValueError("target_expected_revision must be positive")
         if self.transition not in _TRANSITIONS:
@@ -119,6 +133,14 @@ class BulkManifestBinding:
 
     @classmethod
     def from_dict(cls, value: dict[str, object]) -> "BulkManifestBinding":
+        if not isinstance(value, dict):
+            raise ValueError("bulk manifest binding must be an object")
+        required = {
+            "manifest_id", "manifest_digest", "target_count", "target_asset_id",
+            "target_expected_revision", "transition",
+        }
+        if set(value) != required:
+            raise ValueError("bulk manifest binding fields mismatch")
         return cls(**value)
 
 
@@ -138,18 +160,47 @@ class LifecycleOperationEvidence:
     schema_version: int = 1
 
     def __post_init__(self) -> None:
-        if self.schema_version != 1:
+        if isinstance(self.schema_version, bool) or self.schema_version != 1:
             raise ValueError("unsupported lifecycle evidence schema version")
+        if not isinstance(self.project_id, str) or not _PROJECT_ID.fullmatch(self.project_id):
+            raise ValueError("lifecycle evidence project_id must be canonical")
+        if not isinstance(self.operation_id, str) or not _SAFE_ID.fullmatch(self.operation_id):
+            raise ValueError("lifecycle evidence operation_id must be a safe identifier")
+        try:
+            AssetId.parse(self.asset_id)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("lifecycle evidence asset_id must be canonical") from exc
         if self.transition not in _TRANSITIONS or (self.from_status, self.to_status) != _TRANSITIONS[self.transition]:
             raise ValueError("lifecycle transition and status pair do not match approved contract")
         if isinstance(self.expected_asset_revision, bool) or not isinstance(self.expected_asset_revision, int) or self.expected_asset_revision < 1:
             raise ValueError("expected_asset_revision must be positive")
         if not isinstance(self.request_fingerprint, str) or not _SHA256.fullmatch(self.request_fingerprint):
             raise ValueError("request_fingerprint must be a lowercase SHA-256 digest")
-        if not isinstance(self.objects, tuple) or len(self.objects) != 2:
-            raise ValueError("lifecycle evidence requires original and preview object entries")
+        if not isinstance(self.objects, tuple) or len(self.objects) != 2 or any(
+            not isinstance(item, LifecycleObjectEvidence) for item in self.objects
+        ):
+            raise ValueError("lifecycle evidence requires typed original and preview object entries")
         if {item.role for item in self.objects} != {"original", "preview"}:
             raise ValueError("lifecycle evidence requires exactly one original and one preview entry")
+        for item in self.objects:
+            if self.transition == "trash_to_permanently_deleted":
+                if item.role == "original" and item.result not in {"absent_verified", "unknown"}:
+                    raise ValueError("permanent deletion requires original absence proof or unknown outcome")
+                if item.role == "preview" and item.result not in {"absent_verified", "unknown", "intentionally_absent"}:
+                    raise ValueError("permanent deletion preview must be absent, unknown, or intentionally absent")
+                if item.result == "absent_verified" and (
+                    item.object_path != item.source_path or item.destination_path is not None
+                ):
+                    raise ValueError("permanent deletion absence evidence must bind the source path only")
+            else:
+                if item.role == "original" and item.result not in {"present_verified", "unknown"}:
+                    raise ValueError("lifecycle move requires original destination verification or unknown outcome")
+                if item.role == "preview" and item.result not in {"present_verified", "unknown", "intentionally_absent"}:
+                    raise ValueError("lifecycle move preview must be verified, unknown, or intentionally absent")
+                if item.result == "present_verified" and (
+                    item.object_path != item.destination_path or not item.source_path or not item.destination_path
+                ):
+                    raise ValueError("present lifecycle object evidence must bind source and destination paths")
         if self.transition == "trash_to_permanently_deleted":
             if not isinstance(self.approval, CreatorApproval):
                 raise ValueError("permanent deletion requires creator approval evidence")
@@ -185,6 +236,16 @@ class LifecycleOperationEvidence:
 
     @classmethod
     def from_dict(cls, value: dict[str, object]) -> "LifecycleOperationEvidence":
+        if not isinstance(value, dict):
+            raise ValueError("lifecycle evidence must be an object")
+        required = {
+            "schema_version", "project_id", "operation_id", "asset_id", "transition",
+            "from_status", "to_status", "expected_asset_revision", "request_fingerprint",
+            "approval", "objects",
+        }
+        optional = {"bulk_manifest"}
+        if not required.issubset(value) or set(value) - required - optional:
+            raise ValueError("lifecycle evidence fields mismatch")
         objects = value.get("objects")
         if not isinstance(objects, list):
             raise ValueError("lifecycle evidence objects must be an array")
