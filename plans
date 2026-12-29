@@ -1,0 +1,161 @@
+# pawn-storage — Approved Plan & Execution Checklist
+
+**Last audited:** 2026-12-29  
+**Repository:** `AsarTezpuri/pawn-storage`  
+**Default branch:** `main`  
+**Baseline commit:** `3257bb01084b0a5544e54b995fae07858cf891335cef2df36ed5eac730c7d3b0`  
+**Execution target:** 5-day sprint, subject to safety and test gates.
+
+> Living tracker: update after each meaningful merged milestone. Mark an item complete only when the implementation/document is on main and its required validation has passed. Planned or unmerged work is not complete.
+
+## 1. Objective and repository boundaries
+
+Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It owns shared code, contracts, validation and orchestration. Each project owns its own asset binaries, authoritative registry, metadata and project-specific state.
+
+- Engine: `AsarTezpuri/pawn-storage`
+- TaleSmith assets/registry: `AsarTezpuri/TS-assets`
+- Application: TaleSmith
+- Future projects must be supported without hardcoding TaleSmith-specific assumptions into the engine.
+
+## 2. Approved decisions
+
+- [x] One reusable engine repository; project-specific asset repositories remain separate.
+- [x] Project registration is required before engine use; cross-project access denied by default.
+- [x] Asset ID format: `PROJECT-STORY-PURPOSE-TYPE-DDMM.SERIAL`.
+- [x] DDMM represents upload/registration date in the project's timezone, not original file creation date; full upload timestamp stored separately.
+- [x] Serial scope: project + story/shared scope + purpose + file type + upload date. IDs are never reused.
+- [x] TaleSmith quota: exactly 800,000,000 bytes; warnings at 700,000,000 and 750,000,000 bytes.
+- [x] At hard quota, reject new story initiation/pipeline triggers with `can't initiate due to lack of storage`; do not abruptly stop running pipelines.
+- [x] Exact duplicates use SHA-256; visual similarity is only a review hint. Never auto-delete or merge duplicates.
+- [x] Lifecycle: Active → Trash → Permanently Deleted. Trash remains quota-counted.
+- [x] Manual cleanup is default. Permanent deletion requires registered-creator approval and dependency checks.
+- [x] Original and preview objects form one logical lifecycle unit.
+- [x] Same operation ID + same canonical fingerprint resumes; different fingerprint is rejected.
+- [x] Lifecycle orchestration is a recoverable sequence, not a distributed transaction.
+- [x] Initial trusted-host deployment is single-writer per project. Process-local mutation queue is not a distributed lock.
+- [x] No production credentials, production initialization or destructive live operations until security and recovery gates pass.
+
+## 3. Current baseline — existing implementation
+
+### Source modules present
+
+- [x] Asset identity/allocation: `asset_id.py`, `allocator.py`, `counters.py`, `counter_persistence.py`.
+- [x] Project registration/configuration: `project.py`.
+- [x] Asset persistence/registry: `persistence.py`, `registry.py`.
+- [x] Binary-store contract and GitHub-backed store: `binary_store.py`.
+- [x] Quota/admission/reservations: `quota.py`, `quota_admission.py`, `quota_reservations.py`, `quota_persistence.py`.
+- [x] Upload orchestration: `upload_orchestration.py`.
+- [x] Lifecycle primitives/object executor: `lifecycle.py`, `lifecycle_objects.py`.
+- [x] Creator approval/dependency graph: `creator_approval.py`, `dependency_graph.py`.
+- [x] Operation envelopes/evidence: `operation_envelope.py`, `lifecycle_evidence.py`.
+- [x] Audit/reconciliation primitives: `audit.py`, `lifecycle_audit.py`, `reconciliation.py`.
+- [x] Process-local mutation queue: `mutation_queue.py`.
+- [x] Focused tests exist for the above primitive modules (22 test files observed).
+
+### Repository and CI
+
+- [x] README and architecture documentation exist.
+- [x] GitHub Actions test workflow exists.
+- [x] PR #8 lifecycle reason/fingerprint conformance merged.
+- [x] PR #9 trusted-host lifecycle orchestration design merged.
+- [x] Latest observed successful test workflow: [run #52561987379](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52561987379), completed successfully on the PR head associated with the latest merged documentation milestone.
+- [ ] Re-run CI on the current main head after the next code change. A prior successful run is not proof for future runtime changes.
+
+## 4. Five-day execution plan
+
+### Day 1 — Trusted host and coordinator foundation
+- [ ] Inspect/freeze current interfaces: lifecycle, object executor, envelope store, evidence, registry, audit and mutation queue.
+- [ ] Define typed trusted-host actor/authentication context.
+- [ ] Fail closed for missing, invalid, expired or incorrectly scoped authentication.
+- [ ] Implement `LifecycleOperationCoordinator` with injected dependencies.
+- [ ] Persist `prepared` intent before any provider side effect.
+- [ ] Avoid nested mutation-queue acquisition/deadlock.
+
+### Day 2 — Durable execution and recovery
+- [ ] Implement checkpoints: `prepared → remote_started → remote_verified → registry_committed → audit_committed`.
+- [ ] Enforce operation-ID/fingerprint replay rules.
+- [ ] Coordinate original and preview independently; verify destination size/SHA-256 and exact source absence.
+- [ ] Persist per-object evidence for partial/uncertain outcomes.
+- [ ] Commit registry only after all applicable remote objects are verified.
+- [ ] Tombstone only after every stored object is proven absent.
+- [ ] Append immutable audit event with stable event ID; reconcile uncertain append without repeating binary actions.
+
+### Day 3 — End-to-end and adversarial tests
+- [ ] Add simulated/in-memory binary, registry, envelope and audit stores.
+- [ ] Test successful move-to-trash, restore and permanent-delete flows.
+- [ ] Test same-fingerprint replay and different-fingerprint conflict.
+- [ ] Test missing/invalid actor and creator approval.
+- [ ] Test dependency-blocked transitions.
+- [ ] Test partial original/preview outcomes and provider timeouts/ambiguous responses.
+- [ ] Test registry CAS conflict and audit append uncertainty.
+- [ ] Test concurrent same-asset operations under single-writer boundary.
+- [ ] Prove uncertain states are never reported as success and destructive actions are never blindly repeated.
+
+### Day 4 — Host and TaleSmith integration readiness
+- [ ] Define trusted-host adapter boundary without embedding credentials in source or repositories.
+- [ ] Validate project registration/configuration and project isolation.
+- [ ] Validate upload → binary verification → registry commit → quota accounting.
+- [ ] Validate retrieval/download integrity against registry size and SHA-256.
+- [ ] Connect TaleSmith to engine and TS-assets contracts using test/sandbox configuration.
+- [ ] Confirm quota, asset-ID, preview, dependency and lifecycle contract compatibility.
+- [ ] Keep production asset initialization and destructive live operations disabled.
+
+### Day 5 — Regression, audit and release gate
+- [ ] Run complete test suite and CI on final candidate commit.
+- [ ] Review type/API contracts, error paths, logs and secret handling.
+- [ ] Verify recovery from every persisted checkpoint.
+- [ ] Verify quota reservations/concurrent upload admission cannot over-allocate.
+- [ ] Verify project isolation and no TaleSmith-specific hardcoding in reusable modules.
+- [ ] Reconcile docs and this checklist with merged implementation.
+- [ ] Declare functional completion only when all required functional gates are green.
+- [ ] Record production blockers separately; do not waive them to meet the date.
+
+## 5. Missing implementation / explicit gates
+
+Not confirmed as implemented end-to-end on current main:
+
+- [ ] Trusted-host actor authentication context and authorization binding.
+- [ ] End-to-end lifecycle coordinator joining envelope, object executor, registry CAS and audit append.
+- [ ] Full recovery orchestration for ambiguous provider, registry and audit outcomes.
+- [ ] Host-level project lease held across the complete operation; current queue is process-local only.
+- [ ] End-to-end tests proving the full lifecycle sequence and failure paths.
+- [ ] Trusted-host adapter and secure runtime configuration for application use.
+- [ ] TaleSmith integration tests against TS-assets contracts.
+- [ ] Controlled live-repository validation of upload, read-back, conditional mutation and absence proof, only after host/security boundary is ready.
+- [ ] Production initialization and operational runbook.
+- [ ] Multi-host coordination, if required; out of scope for initial single-writer release.
+
+## 6. Audit corrections / documentation follow-ups
+
+- [ ] Correct stale repository-owner example in `docs/architecture/architecture-baseline.md`: it names `codistic-pawn/pawn-storage`; the active repository is `AsarTezpuri/pawn-storage`. Preserve historical attribution only if clearly labelled historical.
+- [ ] Review architecture-baseline header (`Draft baseline for Loop 001`) and update status/branch metadata so it does not imply main is still on that draft branch.
+- [ ] Keep README, orchestration design and this plan consistent: process-local serialization is not distributed locking.
+- [ ] Ensure completed capability claims are backed by code/tests on main, not only architecture documentation.
+- [ ] Add/update repository-layout documentation if module tree changes materially.
+
+## 7. Completion definitions
+
+### Functional end-to-end completion
+- [ ] Upload and retrieval paths integrated and integrity-verified.
+- [ ] Registry, quota and allocation integrated with safe conflict handling.
+- [ ] Lifecycle coordinator executes and recovers the full checkpoint sequence.
+- [ ] Authentication, creator approval and dependency rules enforced at trusted host.
+- [ ] Audit events immutable and replay-safe.
+- [ ] Automated end-to-end and failure-injection tests pass.
+- [ ] TaleSmith uses the engine with TS-assets without project-boundary violations.
+
+### Production-hardened completion — separate gate
+- [ ] Secure credential provisioning/rotation and least-privilege permissions verified.
+- [ ] Actual provider behaviour and conditional operations validated in controlled environment.
+- [ ] Single-writer deployment and lease lifecycle operationally enforced.
+- [ ] Monitoring, backup/recovery and incident procedures documented and tested.
+- [ ] Production initialization explicitly reviewed and authorized.
+
+### Multi-host completion — not part of five-day functional target
+- [ ] Distributed coordination design selected.
+- [ ] Lease expiry, split-brain, failover and fencing semantics implemented and tested.
+- [ ] Multi-host failure-injection tests pass.
+
+## 8. Change log
+
+- **2026-12-29:** Initial audited plan created from current main, merged lifecycle fingerprint work, orchestration design, source/test inventory and observed CI state.
