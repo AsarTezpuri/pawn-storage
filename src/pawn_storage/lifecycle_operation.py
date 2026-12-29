@@ -221,12 +221,16 @@ class LifecycleOperationCoordinator:
         actor_id = self._actor_id(actor)
 
         with self.mutation_queue.hold(self.project_id):
+            # Revalidate the expiring actor context after waiting for the project lease.
+            actor.assert_valid_for(project_id=self.project_id, at=at)
             stored_record = self.record_store.load()
             if stored_record is None:
                 raise AssetRecordNotFoundError("asset record does not exist")
             current = stored_record.record
             if current.project_id != self.project_id:
                 raise AssetProjectMismatchError("asset record belongs to another project")
+            if current.asset_id != asset_id:
+                raise AssetRecordNotFoundError("requested Asset ID does not match the loaded record")
             existing = self.envelope_store.load(operation_id)
             if existing is not None:
                 evidence = existing.envelope.lifecycle_evidence
@@ -327,6 +331,13 @@ class LifecycleOperationCoordinator:
             envelope = stored_envelope.envelope
             evidence = envelope.lifecycle_evidence
             assert evidence is not None
+            if envelope.status in {OperationStatus.PREPARED, OperationStatus.REMOTE_STARTED} and (
+                current.revision != evidence.expected_asset_revision
+                or current.status.value != evidence.from_status
+            ):
+                raise LifecycleOperationReconciliationRequiredError(
+                    "asset record changed before remote execution; no further binary side effects are permitted"
+                )
             if envelope.status is OperationStatus.AUDIT_COMMITTED:
                 latest = self.record_store.load()
                 if latest is None:
