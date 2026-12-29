@@ -40,3 +40,17 @@ A stable event ID must be reused for retries of the same logical event. The audi
 ## Known limitations
 
 The current queue is process-local, not a distributed lock. The audit store is append-only and idempotent per event ID, but does not create an atomic multi-document transaction or a durable outbox. Production multi-process mutation requires one authoritative host process or an external coordination mechanism. No production audit events are created by this contract document.
+
+
+## Approved dependency graph enforcement
+
+Lifecycle transitions require a freshly loaded, complete project dependency
+snapshot. Dependency kinds are restricted to blocking, informational, and
+external. Blocking references must resolve to an Asset ID in the same project.
+Informational and external references do not create local blocking edges.
+Active and Trash dependents block every lifecycle transition of the referenced
+asset. Any blocking cycle marks its entire connected component unsafe and
+blocks automated lifecycle changes there. The coordinator fails closed if the
+dependency snapshot cannot be loaded or if the target record in that snapshot
+does not match the current authoritative record. No dependency cascade is
+performed.
