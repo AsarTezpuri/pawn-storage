@@ -17,7 +17,7 @@ from .dependency_graph import (
     DependencyGraphError, MissingBlockingDependencyError,
 )
 from .lifecycle import (
-    AssetDependencyCheckError, AssetLifecycleConflictError, AssetLifecycleCoordinator, AssetLifecycleReceipt,
+    AssetCreatorApprovalError, AssetDependencyCheckError, AssetLifecycleConflictError, AssetLifecycleCoordinator, AssetLifecycleReceipt,
     AssetLifecycleReconciliationRequiredError, AssetProjectMismatchError,
     AssetRecordNotFoundError, InvalidAssetTransitionError, transition_asset_record,
 )
@@ -29,7 +29,12 @@ from .operation_envelope import (
 )
 from .audit import AuditEvent, AuditEventConflictError, AuditEventStoreError, GitHubContentsAuditEventStore, StoredAuditEvent
 from .quota import DEFAULT_QUOTA_POLICY, QuotaPolicy
-from .project import ProjectRegistration, ProjectStatus
+from .creator_approval import (
+    ApprovalProofVerifier, CreatorApproval, CreatorApprovalDecision,
+    CreatorApprovalError, CreatorApprovalRejectedError, CreatorApprovalVerificationError,
+    RegisteredCreatorApprovalVerifier, VerifiedCreatorApproval,
+)
+from .project import CreatorIdentity, ProjectRegistration, ProjectStatus
 from .upload_orchestration import (
     BinaryUploadReceipt, QuotaAwareBinaryUploadService, UploadReconciliationRequiredError,
 )
@@ -59,7 +64,7 @@ __all__ = [
     "MeasuredUsageSnapshot", "MissingUsageSnapshotError", "QuotaAdmissionConflictError",
     "QuotaAdmissionResult", "QuotaAdmissionService", "QuotaExceededError",
     "QuotaOperationAlreadyResolvedError", "StaleUsageSnapshotError", "ProjectMutationQueue",
-    "AssetDependencyCheckError", "AssetLifecycleConflictError", "AssetLifecycleCoordinator", "AssetLifecycleReceipt",
+    "AssetCreatorApprovalError", "AssetDependencyCheckError", "AssetLifecycleConflictError", "AssetLifecycleCoordinator", "AssetLifecycleReceipt",
     "AssetLifecycleReconciliationRequiredError", "AssetProjectMismatchError",
     "AssetRecordNotFoundError", "InvalidAssetTransitionError", "transition_asset_record",
     "OperationEnvelope", "OperationStatus", "StoredOperationEnvelope",
@@ -70,7 +75,10 @@ __all__ = [
     "AssetRecord", "AssetScope", "AssetStatus", "DEFAULT_QUOTA_POLICY",
     "DependencyReference", "DuplicateMetadata", "DependencyGraph", "DependencyGraphError",
     "MissingBlockingDependencyError", "BlockingDependencyError", "DependencyCycleError",
-    "ProjectRegistration", "ProjectStatus",
+    "CreatorIdentity", "ProjectRegistration", "ProjectStatus",
+    "CreatorApproval", "CreatorApprovalDecision", "CreatorApprovalError",
+    "CreatorApprovalRejectedError", "CreatorApprovalVerificationError",
+    "VerifiedCreatorApproval", "ApprovalProofVerifier", "RegisteredCreatorApprovalVerifier",
     "GitHubContentsRegistrationStore", "GitHubContentsAssetRecordStore",
     "StoredAssetRecord", "StoredProjectRegistration", "QuotaPolicy",
 ]

@@ -4,8 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime
+import re
 from typing import Callable, Iterable, Protocol
 
+from .creator_approval import (
+    CreatorApproval, CreatorApprovalError, RegisteredCreatorApprovalVerifier,
+    VerifiedCreatorApproval,
+)
 from .dependency_graph import DependencyGraph, DependencyGraphError
 from .mutation_queue import ProjectMutationQueue
 from .persistence import (
@@ -13,7 +18,10 @@ from .persistence import (
     RegistrationConflictError,
     RegistrationRemoteError,
 )
+from .project import ProjectRegistration
 from .registry import AssetRecord, AssetStatus
+
+_SAFE_OPERATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$")
 
 
 class AssetLifecycleError(Exception):
@@ -44,6 +52,10 @@ class AssetDependencyCheckError(AssetLifecycleError):
     """The current complete dependency graph could not be loaded or validated."""
 
 
+class AssetCreatorApprovalError(AssetLifecycleError):
+    """Creator approval is missing, invalid, rejected, or unauthenticated."""
+
+
 @dataclass(frozen=True, slots=True)
 class AssetLifecycleReceipt:
     previous_record: AssetRecord
@@ -68,10 +80,11 @@ def transition_asset_record(
     reason: str,
     transition_at: datetime,
     evidence_reference: str,
+    operation_id: str,
     dependency_graph: DependencyGraph | None = None,
     verified_repository_path: str | None = None,
     verified_preview_path: str | None = None,
-    creator_approval_id: str | None = None,
+    verified_creator_approval: VerifiedCreatorApproval | None = None,
     verified_absent_paths: tuple[str, ...] = (),
 ) -> AssetRecord:
     """Return a validated next record; never performs remote file operations."""
@@ -88,10 +101,14 @@ def transition_asset_record(
             raise ValueError(f"{name} must be a non-empty string")
     if not isinstance(transition_at, datetime) or transition_at.tzinfo is None or transition_at.utcoffset() is None:
         raise ValueError("transition_at must be timezone-aware")
+    if not isinstance(operation_id, str) or not _SAFE_OPERATION_ID.fullmatch(operation_id):
+        raise ValueError("operation_id must be an 8-128 character safe identifier")
     if transition_at < record.updated_at:
         raise ValueError("transition_at cannot be earlier than the current record timestamp")
     if target is record.status:
-        return record
+        if record.operation_id == operation_id:
+            return record
+        raise InvalidAssetTransitionError("asset already has the target status under a different operation ID")
 
     allowed_transitions = {
         (AssetStatus.ACTIVE, AssetStatus.TRASH),
@@ -119,6 +136,7 @@ def transition_asset_record(
         return replace(
             record,
             status=AssetStatus.TRASH,
+            operation_id=operation_id,
             repository_path=verified_repository_path,
             preview_path=verified_preview_path if record.preview_path is not None else None,
             updated_at=transition_at,
@@ -135,6 +153,7 @@ def transition_asset_record(
         return replace(
             record,
             status=AssetStatus.ACTIVE,
+            operation_id=operation_id,
             repository_path=verified_repository_path,
             preview_path=verified_preview_path if record.preview_path is not None else None,
             updated_at=transition_at,
@@ -142,8 +161,17 @@ def transition_asset_record(
         )
 
     if record.status is AssetStatus.TRASH and target is AssetStatus.PERMANENTLY_DELETED:
-        if not isinstance(creator_approval_id, str) or not creator_approval_id.strip():
-            raise InvalidAssetTransitionError("permanent deletion requires explicit creator approval")
+        if not isinstance(verified_creator_approval, VerifiedCreatorApproval):
+            raise InvalidAssetTransitionError("permanent deletion requires verified registered-creator approval")
+        approval = verified_creator_approval.approval
+        if (
+            approval.project_id != record.project_id
+            or approval.asset_id != record.asset_id
+            or approval.operation_id != operation_id
+            or approval.transition != "trash_to_permanently_deleted"
+            or approval.decision.value != "approved"
+        ):
+            raise InvalidAssetTransitionError("verified creator approval is not bound to this exact asset operation")
         if not isinstance(verified_absent_paths, tuple) or any(
             not isinstance(path, str) or not path.strip() for path in verified_absent_paths
         ):
@@ -153,12 +181,12 @@ def transition_asset_record(
             required_paths.add(record.preview_path)
         if not required_paths.issubset(set(verified_absent_paths)):
             raise InvalidAssetTransitionError("remote absence must be verified for the original and stored preview")
-        if creator_approval_id == evidence_reference:
-            # Approval identity and remote verification evidence are distinct evidence sources.
+        if verified_creator_approval.verification_reference == evidence_reference:
             raise InvalidAssetTransitionError("creator approval and remote verification references must be distinct")
         return replace(
             record,
             status=AssetStatus.PERMANENTLY_DELETED,
+            operation_id=operation_id,
             updated_at=transition_at,
             revision=record.revision + 1,
         )
@@ -182,6 +210,8 @@ class AssetLifecycleCoordinator:
         project_id: str,
         mutation_queue: ProjectMutationQueue,
         dependency_graph_loader: Callable[[], Iterable[AssetRecord]],
+        project_registration: ProjectRegistration | None = None,
+        approval_verifier: RegisteredCreatorApprovalVerifier | None = None,
         max_attempts: int = 3,
         commit_message: str = "Update asset lifecycle",
     ) -> None:
@@ -193,6 +223,15 @@ class AssetLifecycleCoordinator:
             raise ValueError("mutation_queue must be a ProjectMutationQueue")
         if not callable(dependency_graph_loader):
             raise ValueError("dependency_graph_loader must return the current complete project record set")
+        if project_registration is not None and (
+            not isinstance(project_registration, ProjectRegistration)
+            or project_registration.project_id != project_id
+        ):
+            raise ValueError("project_registration must match coordinator project_id")
+        if approval_verifier is not None and not isinstance(
+            approval_verifier, RegisteredCreatorApprovalVerifier
+        ):
+            raise ValueError("approval_verifier must be a RegisteredCreatorApprovalVerifier")
         if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or max_attempts < 1:
             raise ValueError("max_attempts must be a positive integer")
         if not isinstance(commit_message, str) or not commit_message.strip():
@@ -201,6 +240,8 @@ class AssetLifecycleCoordinator:
         self.project_id = project_id
         self.mutation_queue = mutation_queue
         self.dependency_graph_loader = dependency_graph_loader
+        self.project_registration = project_registration
+        self.approval_verifier = approval_verifier
         self.max_attempts = max_attempts
         self.commit_message = commit_message
 
@@ -208,15 +249,18 @@ class AssetLifecycleCoordinator:
         self,
         *,
         target: AssetStatus,
+        operation_id: str,
         actor_id: str,
         reason: str,
         transition_at: datetime,
         evidence_reference: str,
         verified_repository_path: str | None = None,
         verified_preview_path: str | None = None,
-        creator_approval_id: str | None = None,
+        creator_approval: CreatorApproval | None = None,
         verified_absent_paths: tuple[str, ...] = (),
     ) -> AssetLifecycleReceipt:
+        if not isinstance(operation_id, str) or not _SAFE_OPERATION_ID.fullmatch(operation_id):
+            raise ValueError("operation_id must be an 8-128 character safe identifier")
         with self.mutation_queue.hold(self.project_id):
             last_conflict: Exception | None = None
             for _ in range(self.max_attempts):
@@ -227,9 +271,32 @@ class AssetLifecycleCoordinator:
                 if current.project_id != self.project_id:
                     raise AssetProjectMismatchError("asset record belongs to another project")
                 if current.status is target:
+                    if current.operation_id != operation_id:
+                        raise AssetLifecycleConflictError(
+                            "asset already has the target status under a different operation ID"
+                        )
                     return AssetLifecycleReceipt(
                         current, current, actor_id, reason, transition_at, evidence_reference, True
                     )
+                verified_creator_approval = None
+                if target is AssetStatus.PERMANENTLY_DELETED:
+                    if self.project_registration is None or self.approval_verifier is None:
+                        raise AssetCreatorApprovalError(
+                            "permanent deletion requires trusted project registration and approval verifier"
+                        )
+                    try:
+                        verified_creator_approval = self.approval_verifier.verify(
+                            creator_approval,
+                            registration=self.project_registration,
+                            asset_id=current.asset_id,
+                            operation_id=operation_id,
+                            transition="trash_to_permanently_deleted",
+                            at=transition_at,
+                        )
+                    except CreatorApprovalError as exc:
+                        raise AssetCreatorApprovalError(str(exc)) from exc
+                elif creator_approval is not None:
+                    raise AssetCreatorApprovalError("creator approval is not valid for this transition")
                 try:
                     dependency_graph = DependencyGraph(tuple(self.dependency_graph_loader()))
                 except Exception as exc:
@@ -239,10 +306,10 @@ class AssetLifecycleCoordinator:
                 updated = transition_asset_record(
                     current, target, actor_id=actor_id, reason=reason,
                     transition_at=transition_at, evidence_reference=evidence_reference,
-                    dependency_graph=dependency_graph,
+                    operation_id=operation_id, dependency_graph=dependency_graph,
+                    verified_creator_approval=verified_creator_approval,
                     verified_repository_path=verified_repository_path,
                     verified_preview_path=verified_preview_path,
-                    creator_approval_id=creator_approval_id,
                     verified_absent_paths=verified_absent_paths,
                 )
                 try:

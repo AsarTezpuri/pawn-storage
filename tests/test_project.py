@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from pawn_storage import ProjectRegistration, ProjectStatus, QuotaPolicy
+from pawn_storage import CreatorIdentity, ProjectRegistration, ProjectStatus, QuotaPolicy
 
 
 NOW = datetime(2026, 12, 29, 2, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))
@@ -16,7 +16,7 @@ def make_registration(**changes):
         repository_owner="codistic-pawn",
         repository_name="TS-assets",
         default_branch="main",
-        required_paths=("assets", "previews", "registry/records", "registry/state", "audit"),
+        required_paths=("assets", "previews", "registry/records", "registry/indexes", "registry/state", "audit", "operations/envelopes", "operations/manifests", "operations/bulk-results"),
         quota_policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
         timezone="Asia/Kolkata",
         allowed_purpose_codes=("bg", "ch", "ob", "pr", "tx", "ef", "ic", "un"),
@@ -34,6 +34,20 @@ def test_registration_round_trips_through_dict_and_json():
     assert ProjectRegistration.from_dict(registration.to_dict()) == registration
     assert ProjectRegistration.from_json(registration.to_json()) == registration
     assert registration.to_json() == registration.to_json()
+
+
+def test_creator_identity_round_trips_and_is_optional_for_existing_registrations():
+    identity = CreatorIdentity("https://identity.example", "creator-001")
+    registration = make_registration(creator_identity=identity)
+    assert ProjectRegistration.from_dict(registration.to_dict()) == registration
+    assert ProjectRegistration.from_json(registration.to_json()).creator_identity == identity
+    assert make_registration().creator_identity is None
+
+
+@pytest.mark.parametrize("issuer,subject", [("", "creator"), ("issuer", ""), (None, "creator")])
+def test_creator_identity_rejects_incomplete_fields(issuer, subject):
+    with pytest.raises(ValueError):
+        CreatorIdentity(issuer, subject)
 
 
 def test_registration_is_immutable():
