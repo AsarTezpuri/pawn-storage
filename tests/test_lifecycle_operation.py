@@ -164,6 +164,7 @@ def make_service(*, fail_create_path=None):
         object_executor=LifecycleObjectExecutor(backend), audit_store=audit,
         mutation_queue=queue,
         dependency_graph_loader=lambda: [records.record],
+        clock=lambda: NOW,
         destination_path_resolver=lambda record, target, role: (
             f"trash/{role}/{record.asset_id}" if target is AssetStatus.TRASH
             else f"assets/restored/{role}/{record.asset_id}"
@@ -241,3 +242,19 @@ def test_partial_binary_failure_flags_reconciliation_and_keeps_registry_unchange
     assert records.record.status is AssetStatus.ACTIVE
     assert envelopes.load("lifecycle-op-0001").envelope.status is OperationStatus.RECONCILIATION_REQUIRED
     assert not audit.events
+
+
+def test_actor_expiry_uses_trusted_clock_not_caller_operation_timestamp():
+    service, records, backend, envelopes, audit, queue = make_service()
+    expired_service = LifecycleOperationCoordinator(
+        project_id="talesmith", record_store=records, envelope_store=envelopes,
+        object_executor=LifecycleObjectExecutor(backend), audit_store=audit,
+        mutation_queue=queue, dependency_graph_loader=lambda: [records.record],
+        destination_path_resolver=lambda record, target, role: f"trash/{role}/{record.asset_id}",
+        clock=lambda: NOW + timedelta(minutes=11),
+    )
+    with pytest.raises(Exception, match="not currently valid"):
+        run(expired_service, at=NOW + timedelta(seconds=1))
+    assert records.record.status is AssetStatus.ACTIVE
+    assert not envelopes.items
+
