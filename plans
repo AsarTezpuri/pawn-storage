@@ -49,7 +49,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Operation envelopes/evidence: `operation_envelope.py`, `lifecycle_evidence.py`.
 - [x] Audit/reconciliation primitives: `audit.py`, `lifecycle_audit.py`, `reconciliation.py`.
 - [x] Process-local mutation queue: `mutation_queue.py`.
-- [x] Focused tests exist for the above primitive modules (22 test files observed).
+- [x] Focused tests exist for the above primitive modules (22 test files observed at baseline; trusted-host authentication tests added on the current PR branch).
 
 ### Repository and CI
 
@@ -64,7 +64,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 
 ### Lifecycle coordinator and trusted host
 - [ ] Inspect/freeze current interfaces: lifecycle, object executor, envelope store, evidence, registry, audit and mutation queue.
-- [ ] Define typed trusted-host actor/authentication context; fail closed for missing, invalid, expired or incorrectly scoped authentication.
+- [~] Typed trusted-host actor assertion, proof-verifier contract and expiring project-scoped authenticated context implemented on PR branch; fail-closed tests added. Pending CI and merge before marking complete.
 - [ ] Implement `LifecycleOperationCoordinator` with injected dependencies.
 - [ ] Persist `prepared` intent before any provider side effect; avoid nested mutation-queue acquisition/deadlock.
 - [ ] Implement checkpoints: `prepared → remote_started → remote_verified → registry_committed → audit_committed`.
@@ -78,7 +78,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [ ] Add simulated/in-memory binary, registry, envelope and audit stores.
 - [ ] Test successful move-to-trash, restore and permanent-delete flows.
 - [ ] Test same-fingerprint replay and different-fingerprint conflict.
-- [ ] Test missing/invalid actor and creator approval; dependency-blocked transitions.
+- [~] Focused missing/invalid/expired/cross-project actor-authentication tests added on PR branch; coordinator-level actor/creator/dependency tests remain pending.
 - [ ] Test partial original/preview outcomes and provider timeouts/ambiguous responses.
 - [ ] Test registry CAS conflict and audit append uncertainty.
 - [ ] Test concurrent same-asset operations under single-writer boundary.
@@ -107,7 +107,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 
 Not confirmed as implemented end-to-end on current main:
 
-- [ ] Trusted-host actor authentication context and authorization binding.
+- [~] Actor assertion verification and project/expiry binding implemented on PR branch; coordinator authorization binding and trusted-host concrete proof adapter remain outstanding.
 - [ ] End-to-end lifecycle coordinator joining envelope, object executor, registry CAS and audit append.
 - [ ] Full recovery orchestration for ambiguous provider, registry and audit outcomes.
 - [ ] Host-level project lease held across the complete operation; current queue is process-local only.
