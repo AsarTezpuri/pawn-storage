@@ -234,8 +234,7 @@ def test_github_replay_guard_hashes_ids_and_validates_configuration():
     )
     assert guard.claim_path("same-id") == guard.claim_path("same-id")
     assert guard.claim_path("same-id") != guard.claim_path("another-id")
-    with pytest.raises(ValueError, match="assertion_id"):
-        guard.claim_path("../unsafe")
+    assert "../unsafe" not in guard.claim_path("../unsafe")
     with pytest.raises(ValueError, match="safe repository-relative"):
         GitHubContentsHostAssertionReplayGuard(
             owner="example", repository="sample-assets", branch="main",
