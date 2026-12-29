@@ -29,7 +29,7 @@ from .operation_envelope import (
 )
 from .audit import AuditEvent, AuditEventConflictError, AuditEventStoreError, GitHubContentsAuditEventStore, StoredAuditEvent
 from .quota import DEFAULT_QUOTA_POLICY, QuotaPolicy
-from .project import ProjectRegistration, ProjectStatus
+from .project import CreatorIdentity, ProjectRegistration, ProjectStatus
 from .upload_orchestration import (
     BinaryUploadReceipt, QuotaAwareBinaryUploadService, UploadReconciliationRequiredError,
 )
@@ -70,7 +70,7 @@ __all__ = [
     "AssetRecord", "AssetScope", "AssetStatus", "DEFAULT_QUOTA_POLICY",
     "DependencyReference", "DuplicateMetadata", "DependencyGraph", "DependencyGraphError",
     "MissingBlockingDependencyError", "BlockingDependencyError", "DependencyCycleError",
-    "ProjectRegistration", "ProjectStatus",
+    "CreatorIdentity", "ProjectRegistration", "ProjectStatus",
     "GitHubContentsRegistrationStore", "GitHubContentsAssetRecordStore",
     "StoredAssetRecord", "StoredProjectRegistration", "QuotaPolicy",
 ]
