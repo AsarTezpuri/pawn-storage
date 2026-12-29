@@ -25,8 +25,11 @@ class ContentsTransport(Protocol):
 class ContentsHTTPError(Exception):
     """HTTP failure raised by an injected transport."""
 
-    def __init__(self, status_code: int, message: str = "") -> None:
+    def __init__(
+        self, status_code: int, message: str = "", *, request_id: str | None = None
+    ) -> None:
         self.status_code = status_code
+        self.request_id = request_id
         super().__init__(message or f"GitHub Contents API returned HTTP {status_code}")
 
 
