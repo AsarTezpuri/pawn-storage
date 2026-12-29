@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+import json
 import re
 from typing import Protocol
 
@@ -72,6 +73,27 @@ class CreatorApproval:
             raise ValueError("integrity_reference must be a non-empty string")
         if self.reason is not None and not isinstance(self.reason, str):
             raise ValueError("reason must be a string or None")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "approval_id": self.approval_id,
+            "project_id": self.project_id,
+            "asset_id": self.asset_id,
+            "operation_id": self.operation_id,
+            "transition": self.transition,
+            "approver_identity": {
+                "issuer": self.approver_identity.issuer,
+                "subject": self.approver_identity.subject,
+            },
+            "decision": self.decision.value,
+            "approved_at": self.approved_at.isoformat(),
+            "scope": self.scope,
+            "integrity_reference": self.integrity_reference,
+            "reason": self.reason,
+        }
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
 @dataclass(frozen=True, slots=True)
