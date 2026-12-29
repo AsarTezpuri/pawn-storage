@@ -11,7 +11,7 @@ The trusted host supplies:
 - A record-store resolver and binary-path resolver.
 - A fresh, verified `MeasuredUsageSnapshot`.
 
-The engine validates project status, enabled purpose/file-type codes, and the quota ledger's project identity. It does not accept credentials or initialize production repositories.
+The engine validates project status, enabled purpose/file-type codes, quota-ledger project identity, and the binary/record stores' owner, repository, and branch against the registration. Resolved paths must remain under the registration's required paths. The complete registry record is validated before any binary write. It does not accept credentials or initialize production repositories.
 
 ## Ordered upload sequence
 
