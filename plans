@@ -57,9 +57,10 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] GitHub Actions test workflow exists.
 - [x] PR #8 lifecycle reason/fingerprint conformance merged.
 - [x] PR #9 trusted-host lifecycle orchestration design merged.
-- [x] PR #10 trusted-host actor authentication, PR #11 lifecycle coordinator, and PR #12 restore/permanent-delete end-to-end tests merged to `main`.
+- [x] PR #10 trusted-host actor authentication, PR #11 lifecycle coordinator, PR #12 restore/permanent-delete tests, and PR #13 registry/audit recovery hardening merged to `main`.
 - [x] PR #11 exact-head test workflow [run #52572175401](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52572175401) passed.
 - [x] PR #12 exact-head full test workflow [run #52572458031](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52572458031) passed; PR #12 squash-merged as `39124ada792780ec16a023c8e9a9a71cd9893f5cfb5c7b64dbb10d0cc1a9b578`.
+- [x] PR #13 exact-head full test workflow [run #52572774777](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52572774777) passed; PR #13 squash-merged as `a535cbdca2433d9e81878c541fa2914661db29db11ba1ef1299b3ec93dfb7186`.
 - [ ] Re-run CI on the current main head after subsequent runtime changes; the PR-head result validates the merged content, but main-head CI remains a separate check.
 
 ## 4. Implementation roadmap and outstanding work
@@ -74,7 +75,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Original and preview are executed independently using frozen paths; executor verifies destination size/SHA-256 and exact source absence.
 - [x] Per-object evidence is persisted when a binary phase fails; registry remains unchanged and operation is marked reconciliation-required in the tested partial-failure path.
 - [x] Registry transition occurs only after remote verification; permanent deletion code requires verified absence proofs for every stored object. PR #12 now tests the complete creator-approved permanent-delete path, including original and preview absence.
-- [x] Stable deterministic audit event ID and append-only idempotent audit store are wired after registry commit. Tested successful path and replay; audit uncertainty injection remains outstanding.
+- [x] Stable deterministic audit event ID and append-only idempotent audit store are wired after registry commit. PR #13 verifies an append that succeeds but loses its acknowledgement can be retried with the same event ID, without repeating binary operations.
 
 ### End-to-end and adversarial tests
 - [x] Initial in-memory binary, registry, envelope and audit fakes added with coordinator success, replay and partial-binary uncertainty tests; more adversarial cases remain.
@@ -82,9 +83,9 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Same-request replay and reason/revision conflict tests added; approval-payload conflict coverage remains.
 - [x] Focused missing/invalid/expired/cross-project actor-authentication tests and coordinator project-scope/expiry checks added; coordinator-level creator/dependency tests remain pending.
 - [x] Preview-side partial binary failure and reconciliation-required behavior tested; original-side and provider timeout cases remain.
-- [ ] Test registry CAS conflict and audit append uncertainty.
+- [x] Test registry CAS conflict and audit append uncertainty: CAS conflict now persists `reconciliation_required`; audit uncertainty remains at `registry_committed` and retries only the stable idempotent audit append.
 - [ ] Test concurrent same-asset operations under single-writer boundary.
-- [ ] Prove uncertain states are never reported as success and destructive actions are never blindly repeated.
+- [x] Prove registry-CAS and audit-append uncertainty are never reported as success and do not repeat binary side effects; other provider timeout and concurrent-operation cases remain open.
 
 ### Host and TaleSmith integration readiness
 - [ ] Define trusted-host adapter boundary without embedding credentials in source or repositories.
@@ -111,7 +112,7 @@ Not confirmed as implemented end-to-end on current main:
 
 - [x] Actor assertion verification and project/expiry binding implemented and merged; concrete trusted-host proof adapter and deployment integration remain outstanding.
 - [x] Baseline lifecycle coordinator joins envelope, object executor, registry CAS and audit append; complete recovery orchestration and all failure-path tests remain open.
-- [ ] Full recovery orchestration for ambiguous provider, registry and audit outcomes.
+- [~] Registry CAS conflicts are explicitly flagged for reconciliation; audit uncertainty safely retries only the stable idempotent append. Ambiguous provider and registry remote-write outcomes still need broader recovery coverage.
 - [ ] Host-level project lease held across the complete operation; current queue is process-local only.
 - [~] End-to-end in-memory tests now cover trash, restore, permanent deletion, replay and selected partial-failure paths; broader recovery/failure-path coverage remains.
 - [ ] Trusted-host adapter and secure runtime configuration for application use.
@@ -153,6 +154,7 @@ Not confirmed as implemented end-to-end on current main:
 
 ## 8. Change log
 
-- **2026-12-29:** PR #12 merged after exact-head full CI run #52572458031 passed. Added end-to-end in-memory tests for Trash → Active restore and creator-approved Trash → Permanently Deleted, verifying original and preview movement/absence and audit events. Squash merge: `39124ada792780ec16a023c8e9a9a71cd9893f5cfb5c7b64dbb10d0cc1a9b578`. Registry CAS conflict, audit uncertainty, timeout and broader adversarial recovery coverage remain open.
+- **2026-12-29:** PR #13 merged after exact-head full CI run #52572774777 passed. Registry CAS conflicts now persist `reconciliation_required`, blocking automatic replay; audit append acknowledgement-loss retries only the same stable event ID from `registry_committed`, with no repeated binary operations. Squash merge: `a535cbdca2433d9e81878c541fa2914661db29db11ba1ef1299b3ec93dfb7186`.
+- **2026-12-29:** PR #12 merged after exact-head full CI run #52572458031 passed. Added end-to-end in-memory tests for Trash → Active restore and creator-approved Trash → Permanently Deleted, verifying original and preview movement/absence and audit events. Squash merge: `39124ada792780ec16a023c8e9a9a71cd9893f5cfb5c7b64dbb10d0cc1a9b578`.
 - **2026-12-29:** PR #10 merged trusted-host actor authentication and PR #11 merged the recoverable lifecycle coordinator baseline. PR #11 exact-head CI run #52572175401 passed. Added trusted-clock actor-expiry validation and a regression test before merge.
 - **2026-12-29:** Initial audited plan created from current main, merged lifecycle fingerprint work, orchestration design, source/test inventory and observed CI state.
