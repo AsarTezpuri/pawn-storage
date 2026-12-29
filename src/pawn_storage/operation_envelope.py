@@ -92,14 +92,26 @@ class OperationEnvelope:
             ):
                 raise ValueError("lifecycle evidence identity must match its operation envelope")
             if (
-                self.status is not OperationStatus.PREPARED
-                and self.lifecycle_evidence.transition == "trash_to_permanently_deleted"
+                self.lifecycle_evidence.transition == "trash_to_permanently_deleted"
                 and (
                     self.lifecycle_evidence.approval is None
                     or self.lifecycle_evidence.approval.decision.value != "approved"
                 )
             ):
-                raise ValueError("remote lifecycle checkpoints require approved creator evidence")
+                raise ValueError("lifecycle permanent deletion envelopes require approved creator evidence")
+            if self.status in {
+                OperationStatus.REMOTE_VERIFIED,
+                OperationStatus.REGISTRY_COMMITTED,
+                OperationStatus.AUDIT_COMMITTED,
+            }:
+                expected = (
+                    {"original": {"absent_verified"}, "preview": {"absent_verified", "intentionally_absent"}}
+                    if self.lifecycle_evidence.transition == "trash_to_permanently_deleted"
+                    else {"original": {"present_verified"}, "preview": {"present_verified", "intentionally_absent"}}
+                )
+                for item in self.lifecycle_evidence.objects:
+                    if item.result not in expected[item.role]:
+                        raise ValueError("verified/committed lifecycle checkpoint requires complete original/preview evidence")
             if (
                 self.status is not OperationStatus.PREPARED
                 and self.lifecycle_evidence.transition == "trash_to_permanently_deleted"
