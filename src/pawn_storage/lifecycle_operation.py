@@ -352,6 +352,11 @@ class LifecycleOperationCoordinator:
                 )
 
             if envelope.status is OperationStatus.PREPARED:
+                # Validate dependency safety before any irreversible provider operation.
+                # In particular, permanent deletion must not remove binaries before
+                # discovering an active/trash dependent in the project graph.
+                dependency_graph = DependencyGraph(tuple(self.dependency_graph_loader()))
+                dependency_graph.assert_transition_allowed(asset_id, expected_record=current)
                 stored_envelope = self._checkpoint(
                     stored_envelope, OperationStatus.REMOTE_STARTED,
                     at=at, reference=f"{operation_id}:remote-started",
