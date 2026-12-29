@@ -468,10 +468,19 @@ class LifecycleOperationCoordinator:
                             message=f"Lifecycle {target.value}: {asset_id}",
                         )
                         committed_record = updated_record
-                    except RegistrationConflictError:
-                        raise LifecycleOperationReconciliationRequiredError(
-                            "registry compare-and-swap conflict after remote verification"
+                    except RegistrationConflictError as exc:
+                        flagged = stored_envelope.envelope.require_reconciliation(
+                            at=at,
+                            evidence_reference=f"{operation_id}:registry-cas-conflict",
                         )
+                        self._persist_envelope(
+                            stored_envelope, flagged,
+                            message="Flag lifecycle registry compare-and-swap conflict",
+                        )
+                        raise LifecycleOperationReconciliationRequiredError(
+                            "registry compare-and-swap conflict after remote verification; "
+                            "binary operations will not be repeated"
+                        ) from exc
                     except RegistrationRemoteError as exc:
                         check = self.record_store.load()
                         if check is None or check.record != updated_record:
