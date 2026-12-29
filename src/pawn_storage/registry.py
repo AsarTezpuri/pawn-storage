@@ -300,6 +300,7 @@ class AssetRecord:
                 revision=value["revision"],
                 preview_path=value["preview_path"],
                 preview_size_bytes=value["preview_size_bytes"],
+                preview_sha256=value["preview_sha256"],
                 original_created_at=(
                     datetime.fromisoformat(value["original_created_at"])
                     if value["original_created_at"] is not None else None
