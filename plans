@@ -64,6 +64,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] PR #14 exact-head full test workflow [run #52573011375](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52573011375) passed; PR #14 squash-merged as `466b8aa5b427a59f6e899aec57bcb8ec9fc1e86ce3bb174cf1e83618237665cb`.
 - [x] PR #15 exact-head full test workflow [run #52573209683](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52573209683) passed; PR #15 squash-merged as `ce264a85e92c7c6f65b5e38f2714a5c624df9293a3cfb6f81dd1ae4025974163`.
 - [x] PR #16 exact-head full test workflow [run #52573421190](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52573421190) passed; PR #16 squash-merged as `d88dc114366375b61183574366f3d8249754c3c8449a39273eced8eee3146544`.
+- [x] Post-merge `main` CI [run #52573516506](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52573516506) passed on the PR #16 merge commit.
 - [x] Post-merge `main` CI [run #52573292879](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52573292879) passed on the PR #15 merge commit.
 - [ ] Re-run CI on the current main head after subsequent runtime changes; the PR-head result validates the merged content, but main-head CI remains a separate check.
 
