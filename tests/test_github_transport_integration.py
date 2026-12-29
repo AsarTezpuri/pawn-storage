@@ -1,7 +1,8 @@
 import base64
+from dataclasses import replace
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.message import Message
 from io import BytesIO
 from urllib.error import HTTPError
@@ -152,9 +153,12 @@ def test_registration_store_round_trip_and_conditional_update_over_http_transpor
     assert store.load().blob_sha == first_sha
     with pytest.raises(RegistrationConflictError):
         store.update(make_registration(), expected_sha="stale-blob", message="stale update")
-    next_sha = store.update(make_registration(), expected_sha=first_sha, message="conditional update")
+    updated = replace(
+        make_registration(), updated_at=make_registration().updated_at + timedelta(seconds=1)
+    )
+    next_sha = store.update(updated, expected_sha=first_sha, message="conditional update")
     assert next_sha != first_sha
-    assert store.load().registration == make_registration()
+    assert store.load().registration == updated
 
 
 def test_binary_store_upload_read_delete_and_exact_absence_over_http_transport():
