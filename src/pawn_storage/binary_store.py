@@ -9,6 +9,7 @@ import base64
 import binascii
 import hashlib
 import re
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from typing import Mapping, Protocol
 from urllib.parse import quote
@@ -58,6 +59,30 @@ class BinaryObjectIntegrityError(BinaryObjectStoreError):
     pass
 
 
+class BinaryObjectStillPresentError(BinaryObjectStoreError):
+    """The exact remote object still exists; absence was not established."""
+
+
+@dataclass(frozen=True, slots=True)
+class BinaryObjectAbsenceEvidence:
+    provider_id: str
+    path: str
+    result: str
+    verification_method: str
+    verified_at: datetime
+    provider_response_reference: str
+
+    def __post_init__(self) -> None:
+        if self.result != "absent_verified":
+            raise ValueError("absence evidence result must be absent_verified")
+        if not isinstance(self.verified_at, datetime) or self.verified_at.tzinfo is None or self.verified_at.utcoffset() is None:
+            raise ValueError("verified_at must be timezone-aware")
+        for name in ("provider_id", "path", "verification_method", "provider_response_reference"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a non-empty string")
+
+
 @dataclass(frozen=True, slots=True)
 class BinaryObjectEvidence:
     path: str
@@ -96,6 +121,11 @@ class GitHubContentsBinaryObjectStore:
             f"https://api.github.com/repos/{quote(owner, safe='')}/"
             f"{quote(repository, safe='')}/git/blobs/"
         )
+        self._repository_url = (
+            f"https://api.github.com/repos/{quote(owner, safe='')}/"
+            f"{quote(repository, safe='')}"
+        )
+        self.provider_id = f"github:{owner}/{repository}@{branch}"
 
     @staticmethod
     def _validate_path(path: str) -> None:
@@ -164,6 +194,59 @@ class GitHubContentsBinaryObjectStore:
             self._raise_http(exc)
         except (KeyError, TypeError, ValueError, binascii.Error) as exc:
             raise BinaryObjectIntegrityError("GitHub returned invalid binary blob content") from exc
+
+
+    def _verify_repository_access(self) -> None:
+        """Prove the authenticated transport can see the exact repository."""
+        try:
+            response = self._request("GET", self._repository_url)
+        except ContentsHTTPError as exc:
+            if exc.status_code in {401, 403, 404}:
+                raise BinaryObjectPermissionError(
+                    "cannot establish authenticated access to the target repository"
+                ) from exc
+            self._raise_http(exc)
+        full_name = response.get("full_name")
+        if not isinstance(full_name, str) or full_name.casefold() != f"{self.owner}/{self.repository}".casefold():
+            raise BinaryObjectIntegrityError(
+                "repository access probe did not identify the expected repository"
+            )
+
+    def verify_absent(
+        self, path: str, *, verified_at: datetime | None = None
+    ) -> BinaryObjectAbsenceEvidence:
+        """Return authoritative absence evidence only after repository access and exact lookup.
+
+        A generic 404 without a provider request reference is treated as unknown.
+        Permission, rate-limit, timeout and transport failures never mean absent.
+        """
+        self._validate_path(path)
+        at = verified_at or datetime.now(timezone.utc)
+        if not isinstance(at, datetime) or at.tzinfo is None or at.utcoffset() is None:
+            raise ValueError("verified_at must be timezone-aware")
+        self._verify_repository_access()
+        url = f"{self._contents_url(path)}?ref={quote(self.branch, safe='')}"
+        try:
+            self._request("GET", url)
+        except ContentsHTTPError as exc:
+            if exc.status_code == 404:
+                request_reference = getattr(exc, "request_id", None)
+                if not isinstance(request_reference, str) or not request_reference.strip():
+                    raise BinaryObjectRemoteError(
+                        "exact-object 404 lacks a provider request reference; absence remains unknown"
+                    ) from exc
+                return BinaryObjectAbsenceEvidence(
+                    provider_id=self.provider_id,
+                    path=path,
+                    result="absent_verified",
+                    verification_method="authenticated_repository_access_then_exact_contents_lookup",
+                    verified_at=at,
+                    provider_response_reference=request_reference,
+                )
+            self._raise_http(exc)
+        raise BinaryObjectStillPresentError(
+            f"remote object still exists at {path}; absence was not established"
+        )
 
     def inspect(self, path: str) -> BinaryObjectEvidence:
         blob_sha, reported_size = self._metadata(path)

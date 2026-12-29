@@ -20,3 +20,8 @@ The transport is responsible for HTTPS, authentication, token scope, secret reda
 This adapter is not a distributed lock, multi-document transaction or quota authority. Upload orchestration must reserve quota before calling create, settle only after read-back verification, and retain the reservation for ambiguous outcomes until reconciliation. A single trusted host process remains the mutation boundary until cross-process coordination is designed and tested.
 
 The adapter's tests use a scripted in-memory HTTP-contract simulator. They do not call GitHub, require credentials, initialize a production repository or write production assets. Production use remains disabled until the host authentication/security boundary and controlled initialization are explicitly completed.
+
+
+## Authoritative remote absence proof
+
+Permanent deletion must not treat a delete acknowledgement or generic 404 as proof. The GitHub adapter first establishes authenticated access to the exact repository using the repository metadata endpoint, then performs an exact Contents lookup for the object at the configured branch. Only a 404 carrying a provider request reference after that access probe produces BinaryObjectAbsenceEvidence. Permission errors, rate limits, timeouts, transport failures, malformed responses, and 404 responses without a request reference remain unknown and fail closed. An existing object raises a distinct still-present error. Original and preview objects require separate evidence.
