@@ -1,0 +1,42 @@
+# Lifecycle audit and reconciliation contract
+
+**Status:** Contract clarification; no new runtime behavior is implied.
+
+## Authority
+
+The asset registry remains the sole authority for an asset's current status, paths, revision and metadata. Audit events are immutable evidence of operations and outcomes; they are not a replacement registry and must never be replayed as if they were authoritative current state.
+
+## Required event coverage
+
+| Transition | Event type | Outcome |
+|---|---|---|
+| Active to Trash | asset.lifecycle.trash | verified only after both original and preview moves are verified and the registry transition is committed |
+| Trash to Active | asset.lifecycle.restore | verified only after all required restored paths are verified and the registry transition is committed |
+| Trash to Permanently Deleted | asset.lifecycle.permanent-delete | verified only after creator approval, dependency checks, and remote absence of every stored file are verified and the tombstone is committed |
+
+Rejected requests and unresolved remote outcomes may be recorded as separate event types, but must not be represented as successful transitions.
+
+## Ordering and partial failure
+
+The current lifecycle coordinator and audit store are separate primitives. They do not yet provide one atomic transaction across registry and audit files. Until an explicit coordinator is implemented:
+
+1. Perform and verify the remote binary operation.
+2. Commit the registry transition using the expected blob SHA.
+3. Append an immutable audit event with a stable event ID and the same operation ID.
+4. If audit append fails after the registry commit, report an audit-reconciliation requirement; do not roll back the committed registry or repeat the binary operation.
+5. Reconcile by reading the authoritative registry and checking for the exact immutable event before retrying the append.
+
+A stable event ID must be reused for retries of the same logical event. The audit store accepts an existing ID only when the full event document matches exactly; a different payload is a collision requiring review.
+
+## Event identity and evidence
+
+- operation_id identifies the logical lifecycle operation and remains stable across retries.
+- event_id identifies one immutable event document and remains stable across retries of that event.
+- actor_id identifies the authenticated actor supplied by the trusted host process; caller-provided text alone is not authentication.
+- evidence_references must identify the dependency review, creator approval, verified file operation, or other evidence actually checked.
+- Event timestamps are timezone-aware and serialized in UTC.
+- Summaries must avoid embedding secrets or unnecessary creator source content.
+
+## Known limitations
+
+The current queue is process-local, not a distributed lock. The audit store is append-only and idempotent per event ID, but does not create an atomic multi-document transaction or a durable outbox. Production multi-process mutation requires one authoritative host process or an external coordination mechanism. No production audit events are created by this contract document.
