@@ -101,6 +101,20 @@ class AssetUploadCoordinator:
             callable(getattr(binary_store, name, None)) for name in ("create", "inspect")
         ):
             raise ValueError("binary_store must provide create and inspect")
+        self._validate_repository_binding(binary_store, registration, "binary store")
+        counter_store = allocator.store
+        for name, expected in (
+            ("owner", registration.repository_owner),
+            ("repository", registration.repository_name),
+            ("branch", registration.default_branch),
+            ("project_id", registration.project_id),
+            ("project_code", registration.project_code),
+        ):
+            actual = getattr(counter_store, name, None)
+            if actual is not None and actual != expected:
+                raise AssetUploadProjectError(
+                    f"Asset ID counter {name} does not match project registration"
+                )
         if not callable(record_store_resolver) or not callable(binary_path_resolver):
             raise ValueError("record and binary path resolvers must be callable")
         if not callable(clock):
@@ -170,6 +184,10 @@ class AssetUploadCoordinator:
                 callable(getattr(record_store, name, None)) for name in ("load", "create")
             ):
                 raise ValueError("record resolver returned an invalid record store")
+            self._validate_repository_binding(record_store, self.registration, "asset record store")
+            record_path = getattr(record_store, "path", None)
+            if record_path is not None:
+                self._validate_registered_path(record_path, "asset record path")
             original_path = _safe_path(
                 self.binary_path_resolver(asset_id, "original"), name="original_path"
             )
@@ -177,6 +195,9 @@ class AssetUploadCoordinator:
                 _safe_path(self.binary_path_resolver(asset_id, "preview"), name="preview_path")
                 if preview_content is not None else None
             )
+            self._validate_registered_path(original_path, "original binary path")
+            if preview_path is not None:
+                self._validate_registered_path(preview_path, "preview binary path")
             if preview_path == original_path:
                 raise ValueError("original and preview paths must be different")
         except Exception:
@@ -276,6 +297,29 @@ class AssetUploadCoordinator:
             record, record_sha, original_evidence, preview_evidence,
             admission.quota_status, tuple(recovered),
         )
+
+    @staticmethod
+    def _validate_repository_binding(component, registration, label: str) -> None:
+        for name, expected in (
+            ("owner", registration.repository_owner),
+            ("repository", registration.repository_name),
+            ("branch", registration.default_branch),
+        ):
+            actual = getattr(component, name, None)
+            if actual != expected:
+                raise AssetUploadProjectError(
+                    f"{label} {name} does not match project registration"
+                )
+
+    def _validate_registered_path(self, path: str, label: str) -> None:
+        safe = _safe_path(path, name=label)
+        if not any(
+            safe == root or safe.startswith(root.rstrip("/") + "/")
+            for root in self.registration.required_paths
+        ):
+            raise AssetUploadProjectError(
+                f"{label} is outside the project's registered required paths"
+            )
 
     def _create_verified(
         self, path: str, content: bytes, message: str,
