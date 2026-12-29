@@ -4,7 +4,6 @@
 **Repository:** `AsarTezpuri/pawn-storage`  
 **Default branch:** `main`  
 **Baseline commit:** `3257bb01084b0a5544e54b995fae07858cf891335cef2df36ed5eac730c7d3b0`  
-**Execution target:** 5-day sprint, subject to safety and test gates.
 
 > Living tracker: update after each meaningful merged milestone. Mark an item complete only when the implementation/document is on main and its required validation has passed. Planned or unmerged work is not complete.
 
@@ -61,37 +60,31 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Latest observed successful test workflow: [run #52561987379](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52561987379), completed successfully on the PR head associated with the latest merged documentation milestone.
 - [ ] Re-run CI on the current main head after the next code change. A prior successful run is not proof for future runtime changes.
 
-## 4. Five-day execution plan
+## 4. Implementation roadmap and outstanding work
 
-### Day 1 — Trusted host and coordinator foundation
+### Lifecycle coordinator and trusted host
 - [ ] Inspect/freeze current interfaces: lifecycle, object executor, envelope store, evidence, registry, audit and mutation queue.
-- [ ] Define typed trusted-host actor/authentication context.
-- [ ] Fail closed for missing, invalid, expired or incorrectly scoped authentication.
+- [ ] Define typed trusted-host actor/authentication context; fail closed for missing, invalid, expired or incorrectly scoped authentication.
 - [ ] Implement `LifecycleOperationCoordinator` with injected dependencies.
-- [ ] Persist `prepared` intent before any provider side effect.
-- [ ] Avoid nested mutation-queue acquisition/deadlock.
-
-### Day 2 — Durable execution and recovery
+- [ ] Persist `prepared` intent before any provider side effect; avoid nested mutation-queue acquisition/deadlock.
 - [ ] Implement checkpoints: `prepared → remote_started → remote_verified → registry_committed → audit_committed`.
 - [ ] Enforce operation-ID/fingerprint replay rules.
 - [ ] Coordinate original and preview independently; verify destination size/SHA-256 and exact source absence.
 - [ ] Persist per-object evidence for partial/uncertain outcomes.
-- [ ] Commit registry only after all applicable remote objects are verified.
-- [ ] Tombstone only after every stored object is proven absent.
+- [ ] Commit registry only after all applicable remote objects are verified; tombstone only after every stored object is proven absent.
 - [ ] Append immutable audit event with stable event ID; reconcile uncertain append without repeating binary actions.
 
-### Day 3 — End-to-end and adversarial tests
+### End-to-end and adversarial tests
 - [ ] Add simulated/in-memory binary, registry, envelope and audit stores.
 - [ ] Test successful move-to-trash, restore and permanent-delete flows.
 - [ ] Test same-fingerprint replay and different-fingerprint conflict.
-- [ ] Test missing/invalid actor and creator approval.
-- [ ] Test dependency-blocked transitions.
+- [ ] Test missing/invalid actor and creator approval; dependency-blocked transitions.
 - [ ] Test partial original/preview outcomes and provider timeouts/ambiguous responses.
 - [ ] Test registry CAS conflict and audit append uncertainty.
 - [ ] Test concurrent same-asset operations under single-writer boundary.
 - [ ] Prove uncertain states are never reported as success and destructive actions are never blindly repeated.
 
-### Day 4 — Host and TaleSmith integration readiness
+### Host and TaleSmith integration readiness
 - [ ] Define trusted-host adapter boundary without embedding credentials in source or repositories.
 - [ ] Validate project registration/configuration and project isolation.
 - [ ] Validate upload → binary verification → registry commit → quota accounting.
@@ -100,7 +93,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [ ] Confirm quota, asset-ID, preview, dependency and lifecycle contract compatibility.
 - [ ] Keep production asset initialization and destructive live operations disabled.
 
-### Day 5 — Regression, audit and release gate
+### Regression, audit and release gate
 - [ ] Run complete test suite and CI on final candidate commit.
 - [ ] Review type/API contracts, error paths, logs and secret handling.
 - [ ] Verify recovery from every persisted checkpoint.
@@ -108,7 +101,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [ ] Verify project isolation and no TaleSmith-specific hardcoding in reusable modules.
 - [ ] Reconcile docs and this checklist with merged implementation.
 - [ ] Declare functional completion only when all required functional gates are green.
-- [ ] Record production blockers separately; do not waive them to meet the date.
+- [ ] Record production blockers separately; do not waive safety gates.
 
 ## 5. Missing implementation / explicit gates
 
