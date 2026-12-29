@@ -152,7 +152,7 @@ def test_rejects_updated_before_created():
 
 
 def test_rejects_duplicate_dependency_references():
-    dep = DependencyReference("scene", "scene-12")
+    dep = DependencyReference("informational", "scene-12")
     with pytest.raises(ValueError):
         make_record(dependencies=(dep, dep))
 
