@@ -128,7 +128,7 @@ class GitHubContentsHTTPTransport:
         if json is not None:
             headers["Content-Type"] = "application/json"
             try:
-                body = __import__("json").dumps(
+                body = json_module.dumps(
                     dict(json), ensure_ascii=False, separators=(",", ":")
                 ).encode("utf-8")
             except (TypeError, ValueError) as exc:
@@ -155,14 +155,9 @@ class GitHubContentsHTTPTransport:
         if not raw:
             return {}
         try:
-            decoded = json_module_loads(raw)
+            decoded = json_module.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError, TypeError) as exc:
             raise ContentsTransportError("GitHub returned a non-JSON response") from exc
         if not isinstance(decoded, Mapping):
             raise ContentsTransportError("GitHub returned a JSON response that is not an object")
         return decoded
-
-
-def json_module_loads(raw: bytes):
-    """Decode one UTF-8 JSON response without exposing response data in errors."""
-    return json.loads(raw.decode("utf-8"))
