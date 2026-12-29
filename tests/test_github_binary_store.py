@@ -131,7 +131,7 @@ def test_verify_absent_requires_repository_access_and_exact_object_404():
         message="delete exact object",
     )
     proof = store.verify_absent(
-        "trash/absent.bin", verified_at=datetime(2026, 12, 29, tzinfo=timezone.utc)
+        "trash/absent.bin", role="original", verified_at=datetime(2026, 12, 29, tzinfo=timezone.utc)
     )
     assert proof.result == "absent_verified"
     assert proof.provider_id == "github:codistic-pawn/TS-assets@main"
@@ -144,21 +144,21 @@ def test_404_without_provider_request_reference_is_unknown_not_absent():
     store, transport = make_store()
     transport.omit_request_id = True
     with pytest.raises(BinaryObjectRemoteError, match="absence remains unknown"):
-        store.verify_absent("trash/missing.bin")
+        store.verify_absent("trash/missing.bin", role="original")
 
 
 def test_repository_permission_error_is_never_treated_as_absence():
     store, transport = make_store()
     transport.fail_repository_access = 403
     with pytest.raises(BinaryObjectPermissionError, match="authenticated access"):
-        store.verify_absent("trash/missing.bin")
+        store.verify_absent("trash/missing.bin", role="original")
 
 
 def test_existing_object_is_not_reported_absent():
     store, _ = make_store()
     store.create("trash/still-present.bin", b"present", message="create")
     with pytest.raises(BinaryObjectStillPresentError, match="still exists"):
-        store.verify_absent("trash/still-present.bin")
+        store.verify_absent("trash/still-present.bin", role="original")
 
 
 @pytest.mark.parametrize("path", ["../escape", "/absolute", ".git/config", "assets\\\\bad"])
