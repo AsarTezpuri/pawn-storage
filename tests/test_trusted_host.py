@@ -244,7 +244,9 @@ def test_trusted_host_upload_rejects_coordinator_with_different_registration():
         factory_registration=registration(repository_name="other-repository")
     )
     with pytest.raises(TrustedProjectBindingError, match="differs"):
-        service.upload(authenticated_actor(), "upload-1")
+        service.upload(
+            authenticated_actor(expires_at=NOW + timedelta(seconds=10)), "upload-1"
+        )
     assert made[0].calls == []
 
 
