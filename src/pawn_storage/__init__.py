@@ -63,6 +63,11 @@ from .persistence import (
     StoredAssetRecord, StoredProjectRegistration,
 )
 from .registry import AssetRecord, AssetScope, AssetStatus, DependencyReference, DuplicateMetadata
+from .retrieval import (
+    AssetBinaryMissingError, AssetIntegrityError, AssetRecordNotFoundError,
+    AssetRetrievalError, AssetRetrievalReceipt, AssetUnavailableError,
+    VerifiedAssetRetrievalService,
+)
 
 __all__ = [
     "QuotaAwareBinaryUploadService", "BinaryUploadReceipt", "UploadReconciliationRequiredError",
@@ -91,6 +96,9 @@ __all__ = [
     "LifecycleOperationReconciliationRequiredError", "AuditEvent", "AuditEventConflictError", "AuditEventStoreError",
     "GitHubContentsAuditEventStore", "StoredAuditEvent",
     "AssetRecord", "AssetScope", "AssetStatus", "DEFAULT_QUOTA_POLICY",
+    "VerifiedAssetRetrievalService", "AssetRetrievalReceipt", "AssetRetrievalError",
+    "AssetRecordNotFoundError", "AssetUnavailableError", "AssetBinaryMissingError",
+    "AssetIntegrityError",
     "DependencyReference", "DuplicateMetadata", "DependencyGraph", "DependencyGraphError",
     "MissingBlockingDependencyError", "BlockingDependencyError", "DependencyCycleError",
     "CreatorIdentity", "ProjectRegistration", "ProjectStatus",
