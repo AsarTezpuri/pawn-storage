@@ -17,7 +17,7 @@ from .dependency_graph import (
     DependencyGraphError, MissingBlockingDependencyError,
 )
 from .lifecycle import (
-    AssetDependencyCheckError, AssetLifecycleConflictError, AssetLifecycleCoordinator, AssetLifecycleReceipt,
+    AssetCreatorApprovalError, AssetDependencyCheckError, AssetLifecycleConflictError, AssetLifecycleCoordinator, AssetLifecycleReceipt,
     AssetLifecycleReconciliationRequiredError, AssetProjectMismatchError,
     AssetRecordNotFoundError, InvalidAssetTransitionError, transition_asset_record,
 )
@@ -64,7 +64,7 @@ __all__ = [
     "MeasuredUsageSnapshot", "MissingUsageSnapshotError", "QuotaAdmissionConflictError",
     "QuotaAdmissionResult", "QuotaAdmissionService", "QuotaExceededError",
     "QuotaOperationAlreadyResolvedError", "StaleUsageSnapshotError", "ProjectMutationQueue",
-    "AssetDependencyCheckError", "AssetLifecycleConflictError", "AssetLifecycleCoordinator", "AssetLifecycleReceipt",
+    "AssetCreatorApprovalError", "AssetDependencyCheckError", "AssetLifecycleConflictError", "AssetLifecycleCoordinator", "AssetLifecycleReceipt",
     "AssetLifecycleReconciliationRequiredError", "AssetProjectMismatchError",
     "AssetRecordNotFoundError", "InvalidAssetTransitionError", "transition_asset_record",
     "OperationEnvelope", "OperationStatus", "StoredOperationEnvelope",
