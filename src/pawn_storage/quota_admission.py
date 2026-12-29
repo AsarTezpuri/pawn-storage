@@ -90,7 +90,9 @@ class QuotaAdmissionService:
     """Admit and persist reservations while holding the caller project queue lease.
 
     The guard must be the consuming application approved per-project single-writer
-    queue context. This service does not create a distributed lock.
+    queue context. This service does not create a distributed lock. Admission also
+    carries forward committed uploads newer than the supplied inventory snapshot,
+    preventing stale scans from temporarily freeing already-consumed quota.
     """
     def __init__(
         self, store: GitHubContentsQuotaReservationStore, *,
@@ -151,15 +153,22 @@ class QuotaAdmissionService:
                         raise ValueError("operation ID already exists with a different reservation size")
                     if existing.status not in {QuotaReservationStatus.RESERVED, QuotaReservationStatus.RECONCILIATION_REQUIRED}:
                         raise QuotaOperationAlreadyResolvedError("operation ID already has a resolved quota reservation")
-                    # The existing reservation is already included exactly once in ledger.reserved_bytes.
-                    outstanding = ledger.reserved_bytes
+                    # Include unresolved reservations and completed uploads that
+                    # the caller's older inventory snapshot cannot yet contain.
+                    outstanding = (
+                        ledger.reserved_bytes
+                        + ledger.committed_bytes_after(snapshot.verified_at)
+                    )
                     effective = snapshot.measured_bytes + outstanding
                     return QuotaAdmissionResult(
                         existing, snapshot.measured_bytes, outstanding, effective,
                         effective, self.policy.status(effective), True, ledger,
                     )
 
-                outstanding = ledger.reserved_bytes
+                outstanding = (
+                    ledger.reserved_bytes
+                    + ledger.committed_bytes_after(snapshot.verified_at)
+                )
                 effective = snapshot.measured_bytes + outstanding
                 projected = effective + requested_bytes
                 if projected > self.policy.hard_limit_bytes:

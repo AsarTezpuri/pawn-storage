@@ -52,6 +52,10 @@ from .project import CreatorIdentity, ProjectRegistration, ProjectStatus
 from .upload_orchestration import (
     BinaryUploadReceipt, QuotaAwareBinaryUploadService, UploadReconciliationRequiredError,
 )
+from .upload_pipeline import (
+    AssetUploadCoordinator, AssetUploadError, AssetUploadProjectError,
+    AssetUploadReceipt, AssetUploadReconciliationRequiredError,
+)
 from .binary_store import (
     BinaryObjectAlreadyExistsError, BinaryObjectConflictError,
     BinaryObjectEvidence, BinaryObjectIntegrityError, BinaryObjectNotFoundError,
@@ -71,6 +75,8 @@ from .retrieval import (
 
 __all__ = [
     "QuotaAwareBinaryUploadService", "BinaryUploadReceipt", "UploadReconciliationRequiredError",
+    "AssetUploadCoordinator", "AssetUploadError", "AssetUploadProjectError",
+    "AssetUploadReceipt", "AssetUploadReconciliationRequiredError",
     "GitHubContentsBinaryObjectStore", "BinaryObjectEvidence",
     "BinaryObjectAlreadyExistsError", "BinaryObjectConflictError",
     "BinaryObjectIntegrityError", "BinaryObjectNotFoundError",
