@@ -5,7 +5,7 @@
 ## Record contract
 
 Each logical mutation has one stable, opaque `operation_id` and one
-project-scoped envelope at `operations/{operation_id}.json`. The envelope
+project-scoped envelope at `operations/envelopes/{operation_id}.json`. The envelope
 records the operation type, host-supplied actor identifier, creation/update
 timestamps, monotonic revision, current checkpoint and unique evidence
 references.
@@ -53,3 +53,8 @@ append failed. Keep the quota reservation held while outcome remains uncertain.
   file operations, or run a reconciler.
 - Production orchestration remains disabled until a trusted single-writer host
   boundary and authorization policy are designed and tested.
+
+
+## Lifecycle evidence payload
+
+Lifecycle operation envelopes carry a typed lifecycle evidence payload containing the exact transition, expected asset revision, SHA-256 request fingerprint, optional per-asset creator approval, original/preview object evidence, and optional frozen bulk-manifest binding. The payload is serialized into the same durable envelope and advances under the envelope's compare-and-swap revision. Generic non-lifecycle operation envelopes cannot carry lifecycle evidence.
