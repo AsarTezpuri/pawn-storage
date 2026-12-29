@@ -61,6 +61,8 @@ def make_record(**changes):
 class MemoryRecordStore:
     def __init__(self, record):
         self.record, self.sha = record, "record-sha-1"
+        self.fail_update_once = False
+        self.update_calls = 0
 
     def load(self):
         if self.record is None:
@@ -68,6 +70,10 @@ class MemoryRecordStore:
         return type("Stored", (), {"record": self.record, "blob_sha": self.sha})()
 
     def update(self, record, *, expected_sha, message):
+        self.update_calls += 1
+        if self.fail_update_once:
+            self.fail_update_once = False
+            raise RegistrationConflictError("simulated registry CAS conflict")
         if expected_sha != self.sha:
             raise RegistrationConflictError("stale registry SHA")
         self.record = record
@@ -104,6 +110,8 @@ class MemoryBinaryBackend:
     def __init__(self, values, fail_create_path=None):
         self.values = dict(values)
         self.fail_create_path = fail_create_path
+        self.create_calls = []
+        self.delete_calls = []
 
     def inspect(self, path):
         if path not in self.values:
@@ -120,12 +128,14 @@ class MemoryBinaryBackend:
         return self.values[path]
 
     def create(self, path, content, *, message):
+        self.create_calls.append(path)
         if path == self.fail_create_path:
             raise RuntimeError("simulated create uncertainty")
         self.values[path] = content
         return self.inspect(path)
 
     def delete(self, path, *, expected_sha256, message):
+        self.delete_calls.append(path)
         current = self.inspect(path)
         if current.sha256 != expected_sha256:
             raise RuntimeError("hash mismatch")
@@ -145,13 +155,19 @@ class MemoryBinaryBackend:
 class MemoryAuditStore:
     def __init__(self):
         self.events = {}
+        self.fail_after_append_once = False
+        self.append_calls = []
 
     def append(self, event, *, message="Append audit event"):
+        self.append_calls.append(event.event_id)
         old = self.events.get(event.event_id)
         if old is not None and old.event.to_json() != event.to_json():
             raise RuntimeError("audit ID conflict")
         stored = old or StoredAuditEvent(event, "audit-sha-1")
         self.events[event.event_id] = stored
+        if self.fail_after_append_once:
+            self.fail_after_append_once = False
+            raise RuntimeError("simulated lost audit acknowledgement")
         return stored
 
 
@@ -337,3 +353,56 @@ def test_trash_to_permanently_deleted_requires_creator_approval_and_absence():
     assert "trash/original/ts-th.fu.mo.ni-bg-img-2912.0001" not in backend.values
     assert "trash/preview/ts-th.fu.mo.ni-bg-img-2912.0001" not in backend.values
     assert len(audit.events) == 2
+
+
+def test_registry_cas_conflict_is_flagged_and_never_repeats_binary_operations():
+    service, records, backend, envelopes, audit, _ = make_service()
+    records.fail_update_once = True
+
+    with pytest.raises(
+        LifecycleOperationReconciliationRequiredError,
+        match="compare-and-swap conflict",
+    ):
+        run(service)
+
+    stored = envelopes.load("lifecycle-op-0001")
+    assert stored.envelope.status is OperationStatus.RECONCILIATION_REQUIRED
+    assert records.record.status is AssetStatus.ACTIVE
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
+    assert not audit.events
+
+    with pytest.raises(LifecycleOperationReconciliationRequiredError, match="flagged for reconciliation"):
+        run(service, at=NOW + timedelta(seconds=2))
+
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
+    assert records.record.status is AssetStatus.ACTIVE
+
+
+def test_audit_append_uncertainty_retries_only_stable_idempotent_audit_event():
+    service, records, backend, envelopes, audit, _ = make_service()
+    audit.fail_after_append_once = True
+
+    with pytest.raises(
+        LifecycleOperationReconciliationRequiredError,
+        match="audit append is uncertain",
+    ):
+        run(service)
+
+    stored = envelopes.load("lifecycle-op-0001")
+    assert stored.envelope.status is OperationStatus.REGISTRY_COMMITTED
+    assert records.record.status is AssetStatus.TRASH
+    assert len(audit.events) == 1
+    assert len(audit.append_calls) == 1
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
+
+    result = run(service, at=NOW + timedelta(seconds=2))
+
+    assert result.status is OperationStatus.AUDIT_COMMITTED
+    assert len(audit.events) == 1
+    assert len(audit.append_calls) == 2
+    assert audit.append_calls[0] == audit.append_calls[1]
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
