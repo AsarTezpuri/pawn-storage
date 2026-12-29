@@ -2,11 +2,13 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from pawn_storage.host_auth import AuthenticatedHostActor, HostActorAuthenticationError
 from pawn_storage.persistence import StoredProjectRegistration
-from pawn_storage.project import ProjectRegistration, ProjectStatus
+from pawn_storage.project import CreatorIdentity, ProjectRegistration, ProjectStatus
 from pawn_storage.quota import QuotaPolicy
 from pawn_storage.trusted_host import (
     TrustedHostProjectContext,
+    TrustedHostAssetUploadService,
     TrustedHostProjectResolver,
     TrustedProjectBindingError,
     TrustedProjectInactiveError,
@@ -142,3 +144,127 @@ def test_resolver_requires_timezone_aware_clock():
     host = resolver(RegistrationStore(), clock=lambda: datetime(2026, 12, 29))
     with pytest.raises(ValueError, match="timezone-aware"):
         host.load_active()
+
+
+class UploadCoordinatorStub:
+    def __init__(self, registration_value):
+        self.registration = registration_value
+        self.calls = []
+
+    def upload(self, operation_id, **kwargs):
+        self.calls.append((operation_id, kwargs))
+        return {"operation_id": operation_id, "accepted": True}
+
+
+def authenticated_actor(**changes):
+    values = dict(
+        actor_identity=CreatorIdentity("https://identity.example", "actor-7"),
+        project_id="talesmith",
+        authenticated_at=NOW - timedelta(seconds=5),
+        expires_at=NOW + timedelta(minutes=2),
+        authentication_method="oidc",
+        verification_reference="proof-ref-7",
+    )
+    values.update(changes)
+    return AuthenticatedHostActor(**values)
+
+
+def make_upload_service(*, project_status=ProjectStatus.ACTIVE, factory_registration=None):
+    project_registration = registration(status=project_status)
+    store = RegistrationStore(
+        StoredProjectRegistration(project_registration, "registration-blob")
+    )
+    host_resolver = resolver(store)
+    made = []
+
+    def factory(context):
+        selected = factory_registration or context.registration
+        coordinator = UploadCoordinatorStub(selected)
+        made.append(coordinator)
+        return coordinator
+
+    service = TrustedHostAssetUploadService(
+        project_resolver=host_resolver,
+        coordinator_factory=factory,
+        clock=lambda: NOW,
+    )
+    return service, store, made
+
+
+def test_trusted_host_upload_entrypoint_resolves_project_and_requires_verified_actor():
+    service, store, made = make_upload_service()
+    result = service.upload(
+        authenticated_actor(), "upload-1", scope="story-scope", content=b"asset"
+    )
+    assert result == {"operation_id": "upload-1", "accepted": True}
+    assert store.calls == 1
+    assert made[0].calls == [(
+        "upload-1", {"scope": "story-scope", "content": b"asset"}
+    )]
+
+
+def test_trusted_host_upload_rejects_missing_or_untyped_actor_before_factory():
+    service, store, made = make_upload_service()
+    with pytest.raises(HostActorAuthenticationError, match="verified authenticated"):
+        service.upload(None, "upload-1")
+    assert store.calls == 0
+    assert made == []
+
+
+def test_trusted_host_upload_rejects_cross_project_actor_before_factory():
+    service, store, made = make_upload_service()
+    with pytest.raises(HostActorAuthenticationError, match="not scoped"):
+        service.upload(
+            authenticated_actor(project_id="other-project"), "upload-1"
+        )
+    assert store.calls == 1
+    assert made == []
+
+
+def test_trusted_host_upload_rejects_expired_actor_before_factory():
+    service, store, made = make_upload_service()
+    with pytest.raises(HostActorAuthenticationError, match="not currently valid"):
+        service.upload(
+            authenticated_actor(expires_at=NOW), "upload-1"
+        )
+    assert made == []
+
+
+def test_trusted_host_upload_rejects_inactive_project_before_factory():
+    service, store, made = make_upload_service(project_status=ProjectStatus.SUSPENDED)
+    with pytest.raises(TrustedProjectInactiveError):
+        service.upload(authenticated_actor(), "upload-1")
+    assert made == []
+
+
+def test_trusted_host_upload_rejects_coordinator_with_different_registration():
+    service, store, made = make_upload_service(
+        factory_registration=registration(repository_name="other-repository")
+    )
+    with pytest.raises(TrustedProjectBindingError, match="differs"):
+        service.upload(authenticated_actor(), "upload-1")
+    assert made[0].calls == []
+
+
+def test_trusted_host_upload_rechecks_actor_after_factory_construction():
+    times = iter((NOW, NOW + timedelta(minutes=3)))
+    project_registration = registration()
+    store = RegistrationStore(
+        StoredProjectRegistration(project_registration, "registration-blob")
+    )
+    host_resolver = resolver(store)
+    made = []
+
+    def factory(context):
+        coordinator = UploadCoordinatorStub(context.registration)
+        made.append(coordinator)
+        return coordinator
+
+    service = TrustedHostAssetUploadService(
+        project_resolver=host_resolver,
+        coordinator_factory=factory,
+        clock=lambda: next(times),
+    )
+    with pytest.raises(HostActorAuthenticationError, match="not currently valid"):
+        service.upload(authenticated_actor(), "upload-1")
+    assert made[0].calls == []
