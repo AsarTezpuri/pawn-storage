@@ -1,0 +1,200 @@
+import base64
+import hashlib
+import json
+from datetime import datetime, timezone
+from email.message import Message
+from io import BytesIO
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, unquote, urlsplit
+
+import pytest
+
+from pawn_storage.audit import AuditEvent, GitHubContentsAuditEventStore
+from pawn_storage.binary_store import GitHubContentsBinaryObjectStore
+from pawn_storage.persistence import (
+    ContentsHTTPError,
+    GitHubContentsRegistrationStore,
+    RegistrationConflictError,
+)
+from pawn_storage.project import ProjectRegistration, ProjectStatus
+from pawn_storage.quota import QuotaPolicy
+from pawn_storage.github_transport import GitHubContentsHTTPTransport
+
+
+class Response:
+    def __init__(self, value):
+        self.value = json.dumps(value).encode("utf-8")
+
+    def read(self):
+        return self.value
+
+
+class StatefulGitHubAPI:
+    """Small Contents/Blobs API fake exercising the real HTTP transport."""
+
+    def __init__(self):
+        self.files = {}
+        self.blobs = {}
+        self.calls = []
+
+    @staticmethod
+    def _blob_sha(content):
+        return hashlib.sha1(
+            b"blob " + str(len(content)).encode("ascii") + b"\0" + content
+        ).hexdigest()
+
+    @staticmethod
+    def _http_error(request, status):
+        headers = Message()
+        headers["X-GitHub-Request-Id"] = f"fake-request-{status}"
+        raise HTTPError(
+            request.full_url, status, "simulated GitHub response", headers,
+            BytesIO(b"simulated response"),
+        )
+
+    def open(self, request, timeout):
+        self.calls.append(request)
+        assert request.get_header("Authorization") == "Bearer integration-token"
+        parsed = urlsplit(request.full_url)
+        parts = parsed.path.split("/")
+        owner, repository = parts[2], parts[3]
+
+        if len(parts) == 4 and request.get_method() == "GET":
+            return Response({"full_name": f"{owner}/{repository}"})
+
+        if len(parts) >= 5 and parts[4] == "git" and parts[5] == "blobs":
+            sha = parts[6]
+            if sha not in self.blobs:
+                self._http_error(request, 404)
+            return Response({
+                "content": base64.b64encode(self.blobs[sha]).decode("ascii"),
+                "encoding": "base64",
+            })
+
+        if len(parts) < 6 or parts[4] != "contents":
+            self._http_error(request, 404)
+        path = unquote("/".join(parts[5:]))
+        payload = json.loads(request.data.decode("utf-8")) if request.data else {}
+        branch = payload.get("branch") or parse_qs(parsed.query).get("ref", ["main"])[0]
+        key = (owner, repository, branch, path)
+        existing = self.files.get(key)
+        method = request.get_method()
+
+        if method == "GET":
+            if existing is None:
+                self._http_error(request, 404)
+            content, sha = existing
+            return Response({
+                "content": base64.b64encode(content).decode("ascii"),
+                "encoding": "base64",
+                "sha": sha,
+                "size": len(content),
+            })
+
+        if method == "PUT":
+            expected_sha = payload.get("sha")
+            if existing is not None and expected_sha is None:
+                self._http_error(request, 422)
+            if existing is None and expected_sha is not None:
+                self._http_error(request, 409)
+            if existing is not None and expected_sha != existing[1]:
+                self._http_error(request, 409)
+            content = base64.b64decode(payload["content"], validate=True)
+            sha = self._blob_sha(content)
+            self.files[key] = (content, sha)
+            self.blobs[sha] = content
+            return Response({"content": {"sha": sha}})
+
+        if method == "DELETE":
+            if existing is None:
+                self._http_error(request, 404)
+            if payload.get("sha") != existing[1]:
+                self._http_error(request, 409)
+            del self.files[key]
+            return Response({"commit": {"sha": "commit-delete"}})
+
+        self._http_error(request, 405)
+
+
+def make_transport(api):
+    return GitHubContentsHTTPTransport(lambda: "integration-token", opener=api)
+
+
+def make_registration():
+    now = datetime(2026, 12, 29, tzinfo=timezone.utc)
+    return ProjectRegistration(
+        project_id="sample-project",
+        project_code="sp",
+        repository_owner="example",
+        repository_name="sample-assets",
+        default_branch="main",
+        required_paths=("assets", "registry/state", "audit"),
+        quota_policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
+        timezone="Asia/Kolkata",
+        allowed_purpose_codes=("bg",),
+        allowed_file_type_codes=("img",),
+        status=ProjectStatus.ACTIVE,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+def test_registration_store_round_trip_and_conditional_update_over_http_transport():
+    api = StatefulGitHubAPI()
+    transport = make_transport(api)
+    store = GitHubContentsRegistrationStore(
+        owner="example", repository="sample-assets",
+        path="registry/state/project.json", branch="main", transport=transport,
+    )
+
+    assert store.load() is None
+    first_sha = store.create(make_registration(), message="create registration")
+    assert store.load().blob_sha == first_sha
+    with pytest.raises(RegistrationConflictError):
+        store.update(make_registration(), expected_sha="stale-blob", message="stale update")
+    next_sha = store.update(make_registration(), expected_sha=first_sha, message="conditional update")
+    assert next_sha != first_sha
+    assert store.load().registration == make_registration()
+
+
+def test_binary_store_upload_read_delete_and_exact_absence_over_http_transport():
+    api = StatefulGitHubAPI()
+    store = GitHubContentsBinaryObjectStore(
+        owner="example", repository="sample-assets", branch="main",
+        transport=make_transport(api),
+    )
+
+    receipt = store.create("assets/scene.bin", b"verified bytes", message="upload asset")
+    assert receipt.size_bytes == len(b"verified bytes")
+    assert store.read("assets/scene.bin") == b"verified bytes"
+    assert store.inspect("assets/scene.bin").sha256 == hashlib.sha256(b"verified bytes").hexdigest()
+
+    store.delete(
+        "assets/scene.bin",
+        expected_sha256=hashlib.sha256(b"verified bytes").hexdigest(),
+        message="delete asset",
+    )
+    absence = store.verify_absent("assets/scene.bin", role="original")
+    assert absence.result == "absent_verified"
+    assert absence.provider_response_reference == "fake-request-404"
+
+
+def test_audit_append_is_idempotent_over_http_transport():
+    api = StatefulGitHubAPI()
+    store = GitHubContentsAuditEventStore(
+        owner="example", repository="sample-assets", branch="main",
+        transport=make_transport(api),
+    )
+    event = AuditEvent(
+        event_id="audit-event-0001", project_id="sample-project",
+        event_type="asset.uploaded", occurred_at=datetime(2026, 12, 29, tzinfo=timezone.utc),
+        actor_id="issuer::subject", operation_id="upload-op-0001",
+        outcome="success", summary="asset bytes verified",
+    )
+
+    first = store.append(event)
+    second = store.append(event)
+
+    assert first.event == event
+    assert second.event == event
+    assert first.blob_sha == second.blob_sha
