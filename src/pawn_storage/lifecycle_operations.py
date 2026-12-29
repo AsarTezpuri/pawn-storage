@@ -188,16 +188,59 @@ class LifecycleOperationCoordinator:
         record = stored_record.record
         if record.asset_id != asset_id or record.project_id != self.project_id:
             raise LifecycleOperationConflictError("record store returned a different asset or project")
+        if creator_approval is not None and not isinstance(creator_approval, CreatorApproval):
+            raise LifecycleOperationAuthorizationError("creator_approval must be a structured CreatorApproval")
+
+        existing = self.operation_store.load(operation_id)
+        if record.status is target and record.operation_id == operation_id:
+            if existing is None or existing.envelope.lifecycle_evidence is None:
+                raise LifecycleOperationReconciliationRequiredError(
+                    "asset record names this operation but its durable operation envelope is missing"
+                )
+            envelope = existing.envelope
+            evidence = envelope.lifecycle_evidence
+            if envelope.actor_id != actor_id or evidence.reason != reason or evidence.asset_id != asset_id:
+                raise LifecycleOperationConflictError("replayed request does not match the committed operation context")
+            if expected_asset_revision is not None and expected_asset_revision != evidence.expected_asset_revision:
+                raise LifecycleOperationConflictError("replayed request uses a different expected asset revision")
+            if creator_approval is not None and creator_approval != evidence.approval:
+                raise LifecycleOperationConflictError("replayed request uses different creator approval evidence")
+            effective_approval = creator_approval or evidence.approval
+            specs, preview_absent = self._specs_from_evidence(evidence)
+            fingerprint = self._request_fingerprint(
+                asset_id=asset_id, transition=evidence.transition,
+                expected_revision=evidence.expected_asset_revision,
+                actor_id=actor_id, reason=reason, creator_approval=effective_approval,
+                specs=specs, preview_absent=preview_absent,
+            )
+            if fingerprint != evidence.request_fingerprint:
+                raise LifecycleOperationConflictError("replayed request fingerprint does not match committed operation")
+            if envelope.status is OperationStatus.AUDIT_COMMITTED:
+                return LifecycleOperationReceipt(envelope, record, None, True)
+            if envelope.status is OperationStatus.RECONCILIATION_REQUIRED:
+                raise LifecycleOperationReconciliationRequiredError("operation is already marked reconciliation_required")
+            if envelope.status is OperationStatus.REMOTE_STARTED:
+                flagged = envelope.require_reconciliation(
+                    at=at, evidence_reference=f"replay-requires-reconciliation:{operation_id}"
+                )
+                self._save_operation(existing, flagged)
+                raise LifecycleOperationReconciliationRequiredError(
+                    "remote_started operation cannot be replayed blindly; inspect and reconcile remote state"
+                )
+            if envelope.status is OperationStatus.PREPARED:
+                raise LifecycleOperationReconciliationRequiredError(
+                    "asset record committed while operation envelope is still prepared"
+                )
+            return self._finish_audit_after_registry_commit(
+                stored_operation=existing, record=record, target=target,
+                actor_id=actor_id, reason=reason, at=at,
+            )
+
         if expected_asset_revision is not None and expected_asset_revision != record.revision:
             raise LifecycleOperationConflictError("expected asset revision is stale")
-
         transition = self._transition_name(record.status, target)
         specs, preview_absent = self._build_specs(record, transition)
         expected_revision = record.revision
-        initial_objects = tuple(self._pending_object(spec, at, operation_id) for spec in specs)
-        if preview_absent:
-            initial_objects += (self._intentionally_absent_preview(at),)
-        initial_objects = tuple(sorted(initial_objects, key=lambda item: item.role))
         if transition == "trash_to_permanently_deleted":
             if creator_approval is None or creator_approval.decision.value != "approved":
                 raise LifecycleOperationAuthorizationError(
@@ -205,35 +248,34 @@ class LifecycleOperationCoordinator:
                 )
             if self.approval_verifier is None:
                 raise LifecycleOperationAuthorizationError("registered creator approval verifier is required")
+            if (
+                creator_approval.project_id != self.project_id
+                or creator_approval.asset_id != asset_id
+                or creator_approval.operation_id != operation_id
+                or creator_approval.transition != transition
+            ):
+                raise LifecycleOperationAuthorizationError(
+                    "creator approval must be bound to the exact project, asset, operation, and transition"
+                )
         elif creator_approval is not None:
             raise LifecycleOperationAuthorizationError("creator approval is not valid for this transition")
-        approval_for_envelope = creator_approval
-        if approval_for_envelope is not None and (
-            approval_for_envelope.project_id != self.project_id
-            or approval_for_envelope.asset_id != asset_id
-            or approval_for_envelope.operation_id != operation_id
-            or approval_for_envelope.transition != transition
-        ):
-            # Keep the prepared envelope valid; the mismatch itself is recorded as a rejected check below.
-            raise LifecycleOperationAuthorizationError(
-                "creator approval must be bound to the exact project, asset, operation, and transition"
-            )
 
-        initial_evidence = LifecycleOperationEvidence(
-            project_id=self.project_id, operation_id=operation_id, asset_id=asset_id,
-            transition=transition, from_status=record.status.value, to_status=target.value,
-            expected_asset_revision=expected_revision,
-            request_fingerprint="0" * 64, reason=reason, approval=approval_for_envelope,
-            objects=initial_objects,
-        )
         fingerprint = self._request_fingerprint(
             asset_id=asset_id, transition=transition, expected_revision=expected_revision,
             actor_id=actor_id, reason=reason, creator_approval=creator_approval,
             specs=specs, preview_absent=preview_absent,
         )
-        initial_evidence = replace(initial_evidence, request_fingerprint=fingerprint)
-        existing = self.operation_store.load(operation_id)
         if existing is None:
+            initial_objects = tuple(self._pending_object(spec, at, operation_id) for spec in specs)
+            if preview_absent:
+                initial_objects += (self._intentionally_absent_preview(at),)
+            initial_evidence = LifecycleOperationEvidence(
+                project_id=self.project_id, operation_id=operation_id, asset_id=asset_id,
+                transition=transition, from_status=record.status.value, to_status=target.value,
+                expected_asset_revision=expected_revision, request_fingerprint=fingerprint,
+                reason=reason, approval=creator_approval,
+                objects=tuple(sorted(initial_objects, key=lambda item: item.role)),
+            )
             envelope = OperationEnvelope(
                 operation_id=operation_id, project_id=self.project_id,
                 operation_type="lifecycle", actor_id=actor_id,
@@ -251,24 +293,27 @@ class LifecycleOperationCoordinator:
                     raise
         else:
             stored_operation = existing
+
         envelope = stored_operation.envelope
         evidence = envelope.lifecycle_evidence
         if (
             envelope.project_id != self.project_id or envelope.operation_type != "lifecycle"
             or evidence is None or evidence.asset_id != asset_id
             or evidence.request_fingerprint != fingerprint
+            or evidence.expected_asset_revision != record.revision
+            or evidence.reason != reason or envelope.actor_id != actor_id
         ):
             raise LifecycleOperationConflictError(
-                "operation ID already exists with a different request fingerprint or scope"
+                "operation ID already exists with a different request fingerprint, revision, or scope"
             )
-
         if envelope.status is OperationStatus.AUDIT_COMMITTED:
-            current = record_store.load()
-            if current is None or current.record.operation_id != operation_id or current.record.status is not target:
-                raise LifecycleOperationReconciliationRequiredError(
-                    "audit-committed envelope does not match the authoritative asset record"
-                )
-            return LifecycleOperationReceipt(envelope, current.record, None, True)
+            raise LifecycleOperationReconciliationRequiredError(
+                "audit-committed envelope does not match the current asset record"
+            )
+        if envelope.status is OperationStatus.REGISTRY_COMMITTED:
+            raise LifecycleOperationReconciliationRequiredError(
+                "registry-committed envelope does not match the current asset record"
+            )
         if envelope.status is OperationStatus.RECONCILIATION_REQUIRED:
             raise LifecycleOperationReconciliationRequiredError(
                 "operation is already marked reconciliation_required"
@@ -277,7 +322,7 @@ class LifecycleOperationCoordinator:
             flagged = envelope.require_reconciliation(
                 at=at, evidence_reference=f"replay-requires-reconciliation:{operation_id}"
             )
-            stored_operation = self._save_operation(stored_operation, flagged)
+            self._save_operation(stored_operation, flagged)
             raise LifecycleOperationReconciliationRequiredError(
                 "remote_started operation cannot be replayed blindly; inspect and reconcile remote state"
             )
@@ -333,55 +378,50 @@ class LifecycleOperationCoordinator:
                 raise LifecycleOperationConflictError("asset record disappeared after remote verification")
             current = current_stored.record
             if current.operation_id == operation_id and current.status is target:
-                previous = replace(
-                    current, status=AssetStatus(evidence.from_status),
-                    revision=evidence.expected_asset_revision,
+                return self._finish_audit_after_registry_commit(
+                    stored_operation=stored_operation, record=current, target=target,
+                    actor_id=actor_id, reason=reason, at=at,
+                    registry_checkpoint_missing=True,
                 )
-                receipt = AssetLifecycleReceipt(
-                    previous, current, actor_id, reason, at,
-                    f"operation-envelope:{operation_id}", False,
+            if current.status.value != evidence.from_status or current.revision != evidence.expected_asset_revision:
+                raise LifecycleOperationConflictError(
+                    "asset revision/status changed after remote verification; registry commit refused"
                 )
-            else:
-                if current.status.value != evidence.from_status or current.revision != evidence.expected_asset_revision:
+            graph_records = tuple(self.dependency_graph_loader())
+            graph = DependencyGraph(graph_records)
+            graph.assert_transition_allowed(asset_id, expected_record=current)
+            verified_approval = self._verify_approval(
+                transition=transition, operation_id=operation_id, asset_id=asset_id,
+                creator_approval=evidence.approval, at=at,
+            )
+            new_record = self._build_updated_record(
+                current=current, target=target, transition=transition,
+                operation_id=operation_id, actor_id=actor_id, reason=reason,
+                at=at, graph=graph, evidence=evidence,
+                verified_approval=verified_approval,
+            )
+            try:
+                record_store.update(
+                    new_record, expected_sha=current_stored.blob_sha,
+                    message=f"Commit lifecycle operation {operation_id}",
+                )
+            except RegistrationConflictError as exc:
+                latest = record_store.load()
+                if latest is None or latest.record.operation_id != operation_id or latest.record.status is not target:
                     raise LifecycleOperationConflictError(
-                        "asset revision/status changed after remote verification; registry commit refused"
-                    )
-                graph_records = tuple(self.dependency_graph_loader())
-                graph = DependencyGraph(graph_records)
-                graph.assert_transition_allowed(asset_id, expected_record=current)
-                verified_approval = self._verify_approval(
-                    transition=transition, operation_id=operation_id, asset_id=asset_id,
-                    creator_approval=evidence.approval, at=at,
-                )
-                new_record = self._build_updated_record(
-                    current=current, target=target, transition=transition,
-                    operation_id=operation_id, actor_id=actor_id, reason=reason,
-                    at=at, graph=graph, evidence=evidence,
-                    verified_approval=verified_approval,
-                )
-                try:
-                    record_store.update(
-                        new_record, expected_sha=current_stored.blob_sha,
-                        message=f"Commit lifecycle operation {operation_id}",
-                    )
-                except RegistrationConflictError as exc:
-                    latest = record_store.load()
-                    if latest is None or latest.record.operation_id != operation_id or latest.record.status is not target:
-                        raise LifecycleOperationConflictError(
-                            "asset record compare-and-swap failed after remote verification"
-                        ) from exc
-                    new_record = latest.record
-                receipt = AssetLifecycleReceipt(
-                    current, new_record, actor_id, reason, at,
-                    f"operation-envelope:{operation_id}", False,
-                )
+                        "asset record compare-and-swap failed after remote verification"
+                    ) from exc
+                new_record = latest.record
+            receipt = AssetLifecycleReceipt(
+                current, new_record, actor_id, reason, at,
+                f"operation-envelope:{operation_id}", False,
+            )
             committed = envelope.advance(
                 OperationStatus.REGISTRY_COMMITTED, at=at,
                 evidence_reference=f"registry-committed:{operation_id}",
             )
             stored_operation = self._save_operation(stored_operation, committed)
             envelope = stored_operation.envelope
-            evidence = envelope.lifecycle_evidence
 
         if envelope.status is OperationStatus.REGISTRY_COMMITTED:
             current_stored = record_store.load()
@@ -389,30 +429,52 @@ class LifecycleOperationCoordinator:
                 raise LifecycleOperationReconciliationRequiredError(
                     "registry_committed envelope does not match the authoritative asset record"
                 )
-            current = current_stored.record
-            previous = replace(
-                current, status=AssetStatus(evidence.from_status),
-                revision=evidence.expected_asset_revision,
+            return self._finish_audit_after_registry_commit(
+                stored_operation=stored_operation, record=current_stored.record,
+                target=target, actor_id=actor_id, reason=reason, at=at,
             )
-            receipt = AssetLifecycleReceipt(
-                previous, current, actor_id, reason, at,
-                f"operation-envelope:{operation_id}", False,
-            )
-            event_id = "evt-" + hashlib.sha256(
-                f"{self.project_id}:{operation_id}".encode("utf-8")
-            ).hexdigest()[:32]
-            audit_event = record_lifecycle_audit(
-                receipt, event_id=event_id, operation_id=operation_id,
-                store=self.audit_store,
-            )
-            audited = envelope.advance(
-                OperationStatus.AUDIT_COMMITTED, at=at,
-                evidence_reference=f"audit-committed:{event_id}",
-            )
-            stored_operation = self._save_operation(stored_operation, audited)
-            return LifecycleOperationReceipt(stored_operation.envelope, current, audit_event, False)
 
         raise LifecycleOperationError(f"unsupported operation checkpoint: {envelope.status.value}")
+
+    def _finish_audit_after_registry_commit(
+        self, *, stored_operation: StoredOperationEnvelope, record: AssetRecord,
+        target: AssetStatus, actor_id: str, reason: str, at: datetime,
+        registry_checkpoint_missing: bool = False,
+    ) -> LifecycleOperationReceipt:
+        envelope = stored_operation.envelope
+        evidence = envelope.lifecycle_evidence
+        if evidence is None or record.status is not target or record.operation_id != envelope.operation_id:
+            raise LifecycleOperationReconciliationRequiredError(
+                "registry state does not match the lifecycle operation envelope"
+            )
+        if registry_checkpoint_missing:
+            committed = envelope.advance(
+                OperationStatus.REGISTRY_COMMITTED, at=at,
+                evidence_reference=f"registry-committed:{envelope.operation_id}",
+            )
+            stored_operation = self._save_operation(stored_operation, committed)
+            envelope = stored_operation.envelope
+        previous = replace(
+            record, status=AssetStatus(evidence.from_status),
+            revision=evidence.expected_asset_revision,
+        )
+        receipt = AssetLifecycleReceipt(
+            previous, record, actor_id, reason, at,
+            f"operation-envelope:{envelope.operation_id}", False,
+        )
+        event_id = "evt-" + hashlib.sha256(
+            f"{self.project_id}:{envelope.operation_id}".encode("utf-8")
+        ).hexdigest()[:32]
+        audit_event = record_lifecycle_audit(
+            receipt, event_id=event_id, operation_id=envelope.operation_id,
+            store=self.audit_store,
+        )
+        audited = envelope.advance(
+            OperationStatus.AUDIT_COMMITTED, at=at,
+            evidence_reference=f"audit-committed:{event_id}",
+        )
+        stored_operation = self._save_operation(stored_operation, audited)
+        return LifecycleOperationReceipt(stored_operation.envelope, record, audit_event, False)
 
     def _verify_preconditions(
         self, *, record: AssetRecord, transition: str, operation_id: str,
@@ -626,6 +688,27 @@ class LifecycleOperationCoordinator:
             byte_length=None, sha256=None, verification_method="not_applicable",
             verified_at=at, provider_response_reference="not_applicable",
         )
+
+    def _specs_from_evidence(
+        self, evidence: LifecycleOperationEvidence
+    ) -> tuple[list[_ObjectSpec], bool]:
+        specs = []
+        preview_absent = False
+        for item in evidence.objects:
+            if item.result == "intentionally_absent":
+                if item.role != "preview":
+                    raise LifecycleOperationConflictError("only preview may be intentionally absent")
+                preview_absent = True
+                continue
+            if (
+                not item.source_path or item.byte_length is None or item.sha256 is None
+            ):
+                raise LifecycleOperationConflictError("persisted lifecycle object evidence lacks request metadata")
+            specs.append(_ObjectSpec(
+                item.role, item.source_path, item.destination_path,
+                item.byte_length, item.sha256,
+            ))
+        return specs, preview_absent
 
     def _request_fingerprint(
         self, *, asset_id: str, transition: str, expected_revision: int,
