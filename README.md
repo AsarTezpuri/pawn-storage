@@ -2,7 +2,7 @@
 
 **pawn-storage** is a reusable, project-agnostic asset storage engine core. It serves independently registered projects while keeping project-specific assets, registries, catalogues, and policy in each project's own repository.
 
-The current implementation includes durable operation envelopes, trusted-host actor-context contracts, a recoverable lifecycle coordinator, binary integrity verification, registry compare-and-swap, dependency-aware deletion checks, and replay-safe audit append. The live implementation checklist is maintained in [`plans`](plans).
+The current implementation includes durable operation envelopes, trusted-host actor-context contracts, a recoverable lifecycle coordinator, binary integrity verification, registry compare-and-swap, dependency-aware deletion checks, replay-safe audit append, and an end-to-end quota-reserved upload coordinator. Upload sequencing and recovery boundaries are documented in [`docs/architecture/asset-upload-pipeline.md`](docs/architecture/asset-upload-pipeline.md). The live implementation checklist is maintained in [`plans`](plans).
 
 ## Responsibilities
 
