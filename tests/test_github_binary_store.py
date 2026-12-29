@@ -121,8 +121,6 @@ def test_delete_requires_exact_sha256_and_uses_remote_blob_sha():
     assert "trash/item.bin" not in transport.objects
 
 
-@pytest.mark.parametrize("path", ["../escape", "/absolute", ".git/config", "assets\\\\bad"])
-
 def test_verify_absent_requires_repository_access_and_exact_object_404():
     from datetime import datetime, timezone
     store, transport = make_store()
@@ -163,6 +161,7 @@ def test_existing_object_is_not_reported_absent():
         store.verify_absent("trash/still-present.bin")
 
 
+@pytest.mark.parametrize("path", ["../escape", "/absolute", ".git/config", "assets\\\\bad"])
 def test_unsafe_paths_are_rejected(path):
     store, _ = make_store()
     with pytest.raises(ValueError, match="safe repository-relative"):
