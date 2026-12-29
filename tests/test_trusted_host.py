@@ -270,5 +270,5 @@ def test_trusted_host_upload_rechecks_actor_after_factory_construction():
         clock=lambda: next(times),
     )
     with pytest.raises(HostActorAuthenticationError, match="not currently valid"):
-        service.upload(authenticated_actor(), "upload-1")
+        service.upload(authenticated_actor(expires_at=NOW + timedelta(seconds=10)), "upload-1")
     assert made[0].calls == []
