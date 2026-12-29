@@ -9,6 +9,8 @@ from pawn_storage.binary_store import (
     BinaryObjectAbsenceEvidence, BinaryObjectEvidence, BinaryObjectNotFoundError,
 )
 from pawn_storage.host_auth import AuthenticatedHostActor
+from pawn_storage.dependency_graph import BlockingDependencyError
+from pawn_storage.lifecycle import InvalidAssetTransitionError
 from pawn_storage.creator_approval import (
     CreatorApproval, CreatorApprovalDecision, RegisteredCreatorApprovalVerifier,
 )
@@ -406,3 +408,82 @@ def test_audit_append_uncertainty_retries_only_stable_idempotent_audit_event():
     assert audit.append_calls[0] == audit.append_calls[1]
     assert len(backend.create_calls) == 2
     assert len(backend.delete_calls) == 2
+
+
+def test_permanent_delete_dependency_block_is_checked_before_binary_deletion():
+    service, records, backend, envelopes, audit, queue = make_service()
+    trashed = run(service)
+    dependent = make_record(
+        asset_id="ts-th.fu.mo.ni-bg-img-2912.0002",
+        dependencies=(DependencyReference("blocking", trashed.record.asset_id),),
+    )
+    operation_id = "lifecycle-op-0002"
+    approval = CreatorApproval(
+        approval_id="approval-block-0001", project_id="talesmith",
+        asset_id=trashed.record.asset_id, operation_id=operation_id,
+        transition="trash_to_permanently_deleted", approver_identity=IDENTITY,
+        decision=CreatorApprovalDecision.APPROVED, approved_at=NOW + timedelta(seconds=2),
+        scope="exact_asset_operation", integrity_reference="signed-approval-proof-block-1",
+    )
+    permanent_service = LifecycleOperationCoordinator(
+        project_id="talesmith", record_store=records, envelope_store=envelopes,
+        object_executor=LifecycleObjectExecutor(backend), audit_store=audit,
+        mutation_queue=queue,
+        dependency_graph_loader=lambda: [records.record, dependent],
+        destination_path_resolver=lambda record, target, role: f"unused/{role}/{record.asset_id}",
+        project_registration=make_registration(),
+        approval_verifier=RegisteredCreatorApprovalVerifier(AcceptApprovalProof()),
+        clock=lambda: NOW + timedelta(seconds=3),
+    )
+
+    with pytest.raises(BlockingDependencyError, match="blocked by active/trash dependents"):
+        permanent_service.execute(
+            asset_id=trashed.record.asset_id, target=AssetStatus.PERMANENTLY_DELETED,
+            operation_id=operation_id, expected_asset_revision=2,
+            reason="creator-approved permanent removal", actor=ACTOR,
+            creator_approval=approval, at=NOW + timedelta(seconds=3),
+        )
+
+    stored = envelopes.load(operation_id)
+    assert stored.envelope.status is OperationStatus.PREPARED
+    assert records.record.status is AssetStatus.TRASH
+    assert "trash/original/ts-th.fu.mo.ni-bg-img-2912.0001" in backend.values
+    assert "trash/preview/ts-th.fu.mo.ni-bg-img-2912.0001" in backend.values
+    assert len(backend.delete_calls) == 2
+    assert len(audit.events) == 1
+
+
+def test_rejected_creator_approval_fails_before_preparing_or_deleting():
+    service, records, backend, envelopes, audit, queue = make_service()
+    trashed = run(service)
+    operation_id = "lifecycle-op-0002"
+    approval = CreatorApproval(
+        approval_id="approval-rejected-0001", project_id="talesmith",
+        asset_id=trashed.record.asset_id, operation_id=operation_id,
+        transition="trash_to_permanently_deleted", approver_identity=IDENTITY,
+        decision=CreatorApprovalDecision.REJECTED, approved_at=NOW + timedelta(seconds=2),
+        scope="exact_asset_operation", integrity_reference="signed-approval-proof-rejected-1",
+        reason="creator declined",
+    )
+    permanent_service = LifecycleOperationCoordinator(
+        project_id="talesmith", record_store=records, envelope_store=envelopes,
+        object_executor=LifecycleObjectExecutor(backend), audit_store=audit,
+        mutation_queue=queue, dependency_graph_loader=lambda: [records.record],
+        destination_path_resolver=lambda record, target, role: f"unused/{role}/{record.asset_id}",
+        project_registration=make_registration(),
+        approval_verifier=RegisteredCreatorApprovalVerifier(AcceptApprovalProof()),
+        clock=lambda: NOW + timedelta(seconds=3),
+    )
+
+    with pytest.raises(InvalidAssetTransitionError, match="rejected permanent deletion"):
+        permanent_service.execute(
+            asset_id=trashed.record.asset_id, target=AssetStatus.PERMANENTLY_DELETED,
+            operation_id=operation_id, expected_asset_revision=2,
+            reason="creator-approved permanent removal", actor=ACTOR,
+            creator_approval=approval, at=NOW + timedelta(seconds=3),
+        )
+
+    assert envelopes.load(operation_id) is None
+    assert records.record.status is AssetStatus.TRASH
+    assert len(backend.delete_calls) == 2
+    assert len(audit.events) == 1
