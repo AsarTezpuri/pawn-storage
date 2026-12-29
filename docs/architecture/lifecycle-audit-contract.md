@@ -54,3 +54,16 @@ blocks automated lifecycle changes there. The coordinator fails closed if the
 dependency snapshot cannot be loaded or if the target record in that snapshot
 does not match the current authoritative record. No dependency cascade is
 performed.
+
+
+## Registered creator approval enforcement
+
+Permanent deletion accepts no approval ID or boolean from the caller. The
+trusted host supplies a structured approval bound to one project, Asset ID,
+operation ID, and the Trash → Permanently Deleted transition. The verifier
+requires the approval identity to equal the creator identity in immutable
+project registration and delegates proof authentication to an injected trusted
+host verifier. Rejections, identity mismatches, future timestamps, proof
+failures, and missing creator registration fail closed. Delegation and blanket
+bulk approval are not supported. Approval proof and remote-absence evidence
+must remain distinct evidence references.
