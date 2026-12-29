@@ -132,7 +132,7 @@ def make_registration(limit=800_000_000, status=ProjectStatus.ACTIVE):
         repository_owner="AsarTezpuri", repository_name="TS-assets",
         default_branch="main",
         required_paths=("assets", "previews", "registry"),
-        quota_policy=QuotaPolicy(limit, (700_000_000, 750_000_000)),
+        quota_policy=QuotaPolicy(limit, (int(limit * 0.875), int(limit * 0.9375))),
         timezone="Asia/Kolkata",
         allowed_purpose_codes=("bg", "ch"),
         allowed_file_type_codes=("img", "vid"),
