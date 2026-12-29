@@ -200,6 +200,42 @@ class AssetUploadCoordinator:
                 self._validate_registered_path(preview_path, "preview binary path")
             if preview_path == original_path:
                 raise ValueError("original and preview paths must be different")
+            if record_path is not None and record_path in {original_path, preview_path}:
+                raise ValueError("asset record path must differ from binary object paths")
+
+            # Build and validate the complete registry record before any binary
+            # side effect. Invalid timestamps/metadata must never strand uploads.
+            expected_original_sha = hashlib.sha256(original_content).hexdigest()
+            expected_preview_sha = (
+                hashlib.sha256(preview_content).hexdigest()
+                if preview_content is not None else None
+            )
+            record = AssetRecord(
+                asset_id=asset_id,
+                project_id=self.registration.project_id,
+                scope=scope,
+                purpose_code=purpose_code,
+                file_type_code=file_type_code,
+                original_filename=original_filename,
+                stored_filename=stored_filename,
+                mime_type=mime_type,
+                extension=extension,
+                size_bytes=len(original_content),
+                sha256=expected_original_sha,
+                uploaded_at=now,
+                upload_date_local=upload_date,
+                repository_path=original_path,
+                preview_path=preview_path,
+                preview_size_bytes=(len(preview_content) if preview_content is not None else None),
+                preview_sha256=expected_preview_sha,
+                original_created_at=original_created_at,
+                status=AssetStatus.ACTIVE,
+                operation_id=operation_id,
+                created_at=now,
+                updated_at=now,
+                duplicate=DuplicateMetadata(),
+                dependencies=dependencies,
+            )
         except Exception:
             self._resolve_quota(
                 operation_id, QuotaReservationStatus.RELEASED,
@@ -227,33 +263,6 @@ class AssetUploadCoordinator:
                 "one or more binary objects have an uncertain or partial outcome; "
                 "quota remains reserved and automatic retry is blocked"
             ) from exc
-
-        record = AssetRecord(
-            asset_id=asset_id,
-            project_id=self.registration.project_id,
-            scope=scope,
-            purpose_code=purpose_code,
-            file_type_code=file_type_code,
-            original_filename=original_filename,
-            stored_filename=stored_filename,
-            mime_type=mime_type,
-            extension=extension,
-            size_bytes=original_evidence.size_bytes,
-            sha256=original_evidence.sha256,
-            uploaded_at=now,
-            upload_date_local=upload_date,
-            repository_path=original_path,
-            preview_path=preview_path,
-            preview_size_bytes=(preview_evidence.size_bytes if preview_evidence else None),
-            preview_sha256=(preview_evidence.sha256 if preview_evidence else None),
-            original_created_at=original_created_at,
-            status=AssetStatus.ACTIVE,
-            operation_id=operation_id,
-            created_at=now,
-            updated_at=now,
-            duplicate=DuplicateMetadata(),
-            dependencies=dependencies,
-        )
 
         try:
             record_sha = record_store.create(record, message=message)
