@@ -6,8 +6,7 @@ follows redirects that could forward credentials to another host.
 """
 from __future__ import annotations
 
-import json
-import ssl
+import json as json_module
 from typing import Callable, Mapping, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlsplit
