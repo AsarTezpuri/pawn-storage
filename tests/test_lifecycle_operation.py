@@ -65,6 +65,7 @@ def make_record(**changes):
 class MemoryRecordStore:
     def __init__(self, record):
         self.record, self.sha = record, "record-sha-1"
+        self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
         self.fail_update_once = False
         self.fail_remote_before_update_once = False
         self.fail_remote_after_update_once = False
@@ -100,6 +101,7 @@ class MemoryRecordStore:
 
 class MemoryEnvelopeStore:
     def __init__(self):
+        self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
         self.items = {}
 
     def load(self, operation_id):
@@ -128,6 +130,7 @@ class MemoryBinaryBackend:
         self, values, fail_create_path=None, timeout_after_create_path=None,
         fail_delete_path=None, timeout_after_delete_path=None,
     ):
+        self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
         self.values = dict(values)
         self.fail_create_path = fail_create_path
         self.timeout_after_create_path = timeout_after_create_path
@@ -183,6 +186,7 @@ class MemoryBinaryBackend:
 
 class MemoryAuditStore:
     def __init__(self):
+        self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
         self.events = {}
         self.fail_after_append_once = False
         self.append_calls = []
@@ -321,6 +325,32 @@ def make_registration():
         allowed_file_type_codes=("img",), status=ProjectStatus.ACTIVE,
         created_at=NOW, updated_at=NOW, creator_identity=IDENTITY,
     )
+
+
+@pytest.mark.parametrize(
+    "binding_target",
+    ["record_store", "envelope_store", "binary backend", "audit_store"],
+)
+def test_lifecycle_coordinator_rejects_store_bound_to_another_project_repository(binding_target):
+    _, records, backend, envelopes, audit, queue = make_service()
+    selected = {
+        "record_store": records,
+        "envelope_store": envelopes,
+        "binary backend": backend,
+        "audit_store": audit,
+    }[binding_target]
+    selected.repository = "another-project-assets"
+
+    with pytest.raises(ValueError, match=f"{binding_target} repository"):
+        LifecycleOperationCoordinator(
+            project_id="talesmith", record_store=records, envelope_store=envelopes,
+            object_executor=LifecycleObjectExecutor(backend), audit_store=audit,
+            mutation_queue=queue, dependency_graph_loader=lambda: [records.record],
+            destination_path_resolver=lambda record, target, role: f"unused/{role}/{record.asset_id}",
+            project_registration=make_registration(),
+            approval_verifier=RegisteredCreatorApprovalVerifier(AcceptApprovalProof()),
+            clock=lambda: NOW,
+        )
 
 
 class AcceptApprovalProof:
