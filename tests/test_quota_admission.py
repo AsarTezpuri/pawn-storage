@@ -294,4 +294,5 @@ def test_committed_bytes_equal_to_snapshot_timestamp_are_counted_conservatively(
     )
     result = app.admit("next", 1, snapshot=snapshot(verified_at=NOW), now=NOW)
     assert result.outstanding_reserved_bytes == 41
-    assert result.effective_usage_bytes == 41
+    assert result.effective_usage_bytes == 40
+    assert result.projected_usage_bytes == 41
