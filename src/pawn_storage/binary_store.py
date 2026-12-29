@@ -65,6 +65,7 @@ class BinaryObjectStillPresentError(BinaryObjectStoreError):
 
 @dataclass(frozen=True, slots=True)
 class BinaryObjectAbsenceEvidence:
+    role: str
     provider_id: str
     path: str
     result: str
@@ -73,6 +74,8 @@ class BinaryObjectAbsenceEvidence:
     provider_response_reference: str
 
     def __post_init__(self) -> None:
+        if self.role not in {"original", "preview"}:
+            raise ValueError("absence evidence role must be original or preview")
         if self.result != "absent_verified":
             raise ValueError("absence evidence result must be absent_verified")
         if not isinstance(self.verified_at, datetime) or self.verified_at.tzinfo is None or self.verified_at.utcoffset() is None:
@@ -213,7 +216,7 @@ class GitHubContentsBinaryObjectStore:
             )
 
     def verify_absent(
-        self, path: str, *, verified_at: datetime | None = None
+        self, path: str, *, role: str, verified_at: datetime | None = None
     ) -> BinaryObjectAbsenceEvidence:
         """Return authoritative absence evidence only after repository access and exact lookup.
 
@@ -221,6 +224,8 @@ class GitHubContentsBinaryObjectStore:
         Permission, rate-limit, timeout and transport failures never mean absent.
         """
         self._validate_path(path)
+        if role not in {"original", "preview"}:
+            raise ValueError("role must be original or preview")
         at = verified_at or datetime.now(timezone.utc)
         if not isinstance(at, datetime) or at.tzinfo is None or at.utcoffset() is None:
             raise ValueError("verified_at must be timezone-aware")
@@ -236,6 +241,7 @@ class GitHubContentsBinaryObjectStore:
                         "exact-object 404 lacks a provider request reference; absence remains unknown"
                     ) from exc
                 return BinaryObjectAbsenceEvidence(
+                    role=role,
                     provider_id=self.provider_id,
                     path=path,
                     result="absent_verified",
