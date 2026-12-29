@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 from typing import Callable, Iterable, Protocol
 
@@ -93,6 +93,7 @@ class LifecycleOperationCoordinator:
         destination_path_resolver: Callable[[AssetRecord, AssetStatus, str], str],
         project_registration: ProjectRegistration | None = None,
         approval_verifier: RegisteredCreatorApprovalVerifier | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         if not isinstance(project_id, str) or not project_id.strip():
             raise ValueError("project_id must be a non-empty string")
@@ -128,6 +129,9 @@ class LifecycleOperationCoordinator:
         self.destination_path_resolver = destination_path_resolver
         self.project_registration = project_registration
         self.approval_verifier = approval_verifier
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        if not callable(self.clock):
+            raise ValueError("clock must be callable")
 
     @staticmethod
     def _actor_id(actor: AuthenticatedHostActor) -> str:
@@ -211,7 +215,6 @@ class LifecycleOperationCoordinator:
     ) -> LifecycleOperationResult:
         if not isinstance(actor, AuthenticatedHostActor):
             raise HostActorAuthenticationError("authenticated trusted-host actor context is required")
-        actor.assert_valid_for(project_id=self.project_id, at=at)
         if not isinstance(at, datetime) or at.tzinfo is None or at.utcoffset() is None:
             raise ValueError("at must be timezone-aware")
         if not isinstance(reason, str) or not reason.strip() or len(reason) > 1024:
@@ -219,10 +222,11 @@ class LifecycleOperationCoordinator:
         if isinstance(expected_asset_revision, bool) or not isinstance(expected_asset_revision, int) or expected_asset_revision < 1:
             raise ValueError("expected_asset_revision must be a positive integer")
         actor_id = self._actor_id(actor)
+        actor.assert_valid_for(project_id=self.project_id, at=self.clock())
 
         with self.mutation_queue.hold(self.project_id):
-            # Revalidate the expiring actor context after waiting for the project lease.
-            actor.assert_valid_for(project_id=self.project_id, at=at)
+            # Use the trusted host clock, not the caller's operation timestamp, for expiry.
+            actor.assert_valid_for(project_id=self.project_id, at=self.clock())
             stored_record = self.record_store.load()
             if stored_record is None:
                 raise AssetRecordNotFoundError("asset record does not exist")
@@ -322,6 +326,7 @@ class LifecycleOperationCoordinator:
                     raced = self.envelope_store.load(operation_id)
                     if raced is None or raced.envelope.lifecycle_evidence is None or (
                         raced.envelope.lifecycle_evidence.request_fingerprint != fingerprint
+                        or raced.envelope.actor_id != actor_id
                     ):
                         raise LifecycleOperationConflictError(
                             "operation ID already exists with different immutable intent"
