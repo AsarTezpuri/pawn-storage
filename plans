@@ -85,6 +85,8 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Post-merge `main` CI [run #52583170575](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52583170575) passed on PR #26 merge commit (352 tests).
 - [x] PR #27 exact-head full CI [run #52583453448](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52583453448) passed (357 tests); PR #27 squash-merged as `551119b7f6094d85f2f906d68f19b31e5cde3021de56ec23598b1187ac6814db`.
 - [x] Post-merge `main` CI [run #52583611452](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52583611452) passed on PR #27 merge commit (357 tests).
+- [x] PR #28 exact-head full CI [run #52585827500](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52585827500) passed (361 tests); PR #28 squash-merged as `07eb23fed9a36fa73e6ab958d8c09382171bc0b1281d05be1bcdb6b9b60f16ed`.
+- [x] Post-merge `main` CI [run #52585924123](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52585924123) passed on PR #28 merge commit (361 tests).
 
 ## 4. Implementation roadmap and outstanding work
 
@@ -143,6 +145,7 @@ Not confirmed as implemented end-to-end on current main:
 - [~] End-to-end in-memory tests cover trash, restore, permanent deletion, replay, selected partial-failure paths, and upload→registry→quota. Upload operations with unresolved reservations are intentionally blocked pending manual reconciliation.
 - [x] Trusted-host project registration resolver reads the authoritative registration per protected operation, pins project/repository/branch against independent deployment configuration, rejects inactive/mismatched projects, and provides context freshness checks (PR #24).
 - [x] Trusted-host upload and lifecycle entrypoints require authenticated actors, revalidate project scope/expiry around factory construction, and bind coordinators to the exact resolved registration (PRs #25–#26).
+- [x] When a lifecycle coordinator is constructed with trusted project registration, record, envelope, binary and audit adapters must all match its exact repository owner/name/branch; cross-project adapters fail before operations (PR #28).
 - [x] Registration-store owner/repository/branch/path are now independently pinned and validated; untrusted registration storage locations fail closed (PR #27).
 - [~] Trusted-host adapter boundary is implemented; concrete provider/identity adapters and secure runtime configuration for application use remain open.
 - [ ] TaleSmith integration tests against TS-assets contracts.
@@ -182,6 +185,8 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Multi-host failure-injection tests pass.
 
 ## 8. Change log
+
+- **2026-12-29:** PR #28 merged after exact-head full CI run #52585827500 passed (361 tests); post-merge `main` CI run #52585924123 also passed (361 tests). LifecycleOperationCoordinator now validates that its record, operation-envelope, binary-object and audit adapters target the exact owner/repository/branch in the supplied trusted project registration. Misbound adapters fail during construction before provider side effects. Added one parameterized regression case for each adapter. Squash merge: `07eb23fed9a36fa73e6ab958d8c09382171bc0b1281d05be1bcdb6b9b60f16ed`.
 
 - **2026-12-29:** PR #27 merged after exact-head full CI run #52583453448 passed (357 tests); post-merge `main` CI run #52583611452 also passed (357 tests). TrustedHostProjectResolver now validates that its authoritative registration reader is bound to independently configured owner/repository/branch/path coordinates, preventing an injected store from silently reading another repository or path. Registration paths reject null bytes. Squash merge: `551119b7f6094d85f2f906d68f19b31e5cde3021de56ec23598b1187ac6814db`.
 - **2026-12-29:** PR #26 merged after exact-head full CI run #52582796697 passed (352 tests); post-merge `main` CI run #52583170575 also passed (352 tests). Added TrustedHostLifecycleService: requires AuthenticatedHostActor, resolves active project registration per operation, checks context freshness and actor scope/expiry before and after factory construction, enforces exact coordinator project/registration binding, and supplies trusted-host clock time. Role authorization and concrete identity-provider integration remain deployment responsibilities. Squash merge: `aba4171e7a258af0607cf40e614b7ee54cc3c2eaed4ef09ae0690a4e220bd905`.
