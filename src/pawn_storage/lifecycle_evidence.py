@@ -154,6 +154,7 @@ class LifecycleOperationEvidence:
     to_status: str
     expected_asset_revision: int
     request_fingerprint: str
+    reason: str
     approval: CreatorApproval | None
     objects: tuple[LifecycleObjectEvidence, LifecycleObjectEvidence]
     bulk_manifest: BulkManifestBinding | None = None
@@ -176,6 +177,8 @@ class LifecycleOperationEvidence:
             raise ValueError("expected_asset_revision must be positive")
         if not isinstance(self.request_fingerprint, str) or not _SHA256.fullmatch(self.request_fingerprint):
             raise ValueError("request_fingerprint must be a lowercase SHA-256 digest")
+        if not isinstance(self.reason, str) or not self.reason.strip() or len(self.reason) > 1024:
+            raise ValueError("reason must be a non-empty string of at most 1024 characters")
         if not isinstance(self.objects, tuple) or len(self.objects) != 2 or any(
             not isinstance(item, LifecycleObjectEvidence) for item in self.objects
         ):
@@ -202,9 +205,11 @@ class LifecycleOperationEvidence:
                 ):
                     raise ValueError("present lifecycle object evidence must bind source and destination paths")
         if self.transition == "trash_to_permanently_deleted":
-            if self.approval is not None and not isinstance(self.approval, CreatorApproval):
-                raise ValueError("creator approval must be a typed approval or None")
-            if self.approval is not None and (
+            if not isinstance(self.approval, CreatorApproval):
+                raise ValueError("permanent deletion requires creator approval evidence")
+            if self.approval.decision.value != "approved":
+                raise ValueError("permanent deletion lifecycle evidence requires an approved creator decision")
+            if (
                 self.approval.project_id != self.project_id
                 or self.approval.operation_id != self.operation_id
                 or self.approval.asset_id != self.asset_id
@@ -229,6 +234,7 @@ class LifecycleOperationEvidence:
             "to_status": self.to_status,
             "expected_asset_revision": self.expected_asset_revision,
             "request_fingerprint": self.request_fingerprint,
+            "reason": self.reason,
             "approval": self.approval.to_dict() if self.approval else None,
             "objects": [item.to_dict() for item in self.objects],
             "bulk_manifest": self.bulk_manifest.to_dict() if self.bulk_manifest else None,
@@ -241,7 +247,7 @@ class LifecycleOperationEvidence:
         required = {
             "schema_version", "project_id", "operation_id", "asset_id", "transition",
             "from_status", "to_status", "expected_asset_revision", "request_fingerprint",
-            "approval", "objects",
+            "reason", "approval", "objects",
         }
         optional = {"bulk_manifest"}
         if not required.issubset(value) or set(value) - required - optional:
@@ -251,8 +257,8 @@ class LifecycleOperationEvidence:
             raise ValueError("lifecycle evidence objects must be an array")
         approval = value.get("approval")
         bulk = value.get("bulk_manifest")
-        if approval is not None and not isinstance(approval, dict):
-            raise ValueError("lifecycle approval must be an object or null")
+        if not isinstance(approval, dict):
+            raise ValueError("permanent deletion lifecycle approval must be an object")
         if bulk is not None and not isinstance(bulk, dict):
             raise ValueError("bulk_manifest must be an object or null")
         return cls(
@@ -260,7 +266,7 @@ class LifecycleOperationEvidence:
             asset_id=value["asset_id"], transition=value["transition"],
             from_status=value["from_status"], to_status=value["to_status"],
             expected_asset_revision=value["expected_asset_revision"],
-            request_fingerprint=value["request_fingerprint"],
+            request_fingerprint=value["request_fingerprint"], reason=value["reason"],
             approval=CreatorApproval.from_dict(approval) if isinstance(approval, dict) else None,
             objects=tuple(LifecycleObjectEvidence.from_dict(item) for item in objects),
             bulk_manifest=BulkManifestBinding.from_dict(bulk) if isinstance(bulk, dict) else None,
