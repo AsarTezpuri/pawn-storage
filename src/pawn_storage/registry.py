@@ -12,6 +12,8 @@ from typing import Any
 
 from .asset_id import AssetId
 
+_DEPENDENCY_KINDS = {"blocking", "informational", "external"}
+
 
 _SCHEMA_VERSION = 1
 _SHA256_PATTERN = re.compile(r"^[0-9a-fA-F]{64}$")
@@ -61,10 +63,15 @@ class DependencyReference:
     reference_id: str
 
     def __post_init__(self) -> None:
-        if not isinstance(self.kind, str) or not self.kind.strip():
-            raise ValueError("dependency kind must be a non-empty string")
+        if not isinstance(self.kind, str) or self.kind not in _DEPENDENCY_KINDS:
+            raise ValueError("dependency kind must be blocking, informational, or external")
         if not isinstance(self.reference_id, str) or not self.reference_id.strip():
             raise ValueError("dependency reference_id must be a non-empty string")
+        if self.kind == "blocking":
+            try:
+                AssetId.parse(self.reference_id)
+            except ValueError as exc:
+                raise ValueError("blocking dependency reference_id must be a valid TS-assets Asset ID") from exc
 
 
 def _aware_datetime(name: str, value: datetime) -> None:
