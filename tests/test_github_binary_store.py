@@ -7,7 +7,9 @@ import pytest
 from pawn_storage.binary_store import (
     BinaryObjectAlreadyExistsError,
     BinaryObjectConflictError,
+    BinaryObjectPermissionError,
     BinaryObjectRemoteError,
+    BinaryObjectStillPresentError,
     GitHubContentsBinaryObjectStore,
 )
 from pawn_storage.persistence import ContentsHTTPError
@@ -23,9 +25,15 @@ class ScriptedGitHubTransport:
     def __init__(self):
         self.objects = {}
         self.fail_after_put = False
+        self.fail_repository_access = None
+        self.omit_request_id = False
 
     def request(self, method, url, *, json=None):
         parts = urlsplit(url)
+        if parts.path == "/repos/codistic-pawn/TS-assets":
+            if self.fail_repository_access is not None:
+                raise ContentsHTTPError(self.fail_repository_access)
+            return {"full_name": "codistic-pawn/TS-assets"}
         if "/git/blobs/" in parts.path:
             blob_sha = parts.path.rsplit("/", 1)[-1]
             for content in self.objects.values():
@@ -39,7 +47,7 @@ class ScriptedGitHubTransport:
         path = unquote(parts.path.split("/contents/", 1)[1])
         if method == "GET":
             if path not in self.objects:
-                raise ContentsHTTPError(404)
+                raise ContentsHTTPError(404, request_id=None if self.omit_request_id else "gh-request-404")
             content = self.objects[path]
             return {"sha": git_blob_sha(content), "size": len(content)}
         if method == "PUT":
@@ -114,6 +122,47 @@ def test_delete_requires_exact_sha256_and_uses_remote_blob_sha():
 
 
 @pytest.mark.parametrize("path", ["../escape", "/absolute", ".git/config", "assets\\\\bad"])
+
+def test_verify_absent_requires_repository_access_and_exact_object_404():
+    from datetime import datetime, timezone
+    store, transport = make_store()
+    store.create("trash/absent.bin", b"to be removed", message="create")
+    evidence = store.delete(
+        "trash/absent.bin",
+        expected_sha256=hashlib.sha256(b"to be removed").hexdigest(),
+        message="delete exact object",
+    )
+    proof = store.verify_absent(
+        "trash/absent.bin", verified_at=datetime(2026, 12, 29, tzinfo=timezone.utc)
+    )
+    assert proof.result == "absent_verified"
+    assert proof.provider_id == "github:codistic-pawn/TS-assets@main"
+    assert proof.path == evidence.path
+    assert proof.provider_response_reference == "gh-request-404"
+    assert proof.verification_method == "authenticated_repository_access_then_exact_contents_lookup"
+
+
+def test_404_without_provider_request_reference_is_unknown_not_absent():
+    store, transport = make_store()
+    transport.omit_request_id = True
+    with pytest.raises(BinaryObjectRemoteError, match="absence remains unknown"):
+        store.verify_absent("trash/missing.bin")
+
+
+def test_repository_permission_error_is_never_treated_as_absence():
+    store, transport = make_store()
+    transport.fail_repository_access = 403
+    with pytest.raises(BinaryObjectPermissionError, match="authenticated access"):
+        store.verify_absent("trash/missing.bin")
+
+
+def test_existing_object_is_not_reported_absent():
+    store, _ = make_store()
+    store.create("trash/still-present.bin", b"present", message="create")
+    with pytest.raises(BinaryObjectStillPresentError, match="still exists"):
+        store.verify_absent("trash/still-present.bin")
+
+
 def test_unsafe_paths_are_rejected(path):
     store, _ = make_store()
     with pytest.raises(ValueError, match="safe repository-relative"):
