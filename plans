@@ -144,7 +144,7 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Monitoring, backup/recovery and incident procedures documented and tested.
 - [ ] Production initialization explicitly reviewed and authorized.
 
-### Multi-host completion — not part of five-day functional target
+### Multi-host completion — separate future scope
 - [ ] Distributed coordination design selected.
 - [ ] Lease expiry, split-brain, failover and fencing semantics implemented and tested.
 - [ ] Multi-host failure-injection tests pass.
