@@ -50,7 +50,8 @@ from .creator_approval import (
 )
 from .project import CreatorIdentity, ProjectRegistration, ProjectStatus
 from .trusted_host import (
-    TrustedHostAssetUploadService, TrustedHostProjectContext, TrustedHostProjectResolver,
+    TrustedHostAssetUploadService, TrustedHostLifecycleService,
+    TrustedHostProjectContext, TrustedHostProjectResolver,
     TrustedProjectBindingError, TrustedProjectInactiveError,
     TrustedProjectNotRegisteredError, TrustedProjectResolutionError,
 )
@@ -113,7 +114,8 @@ __all__ = [
     "DependencyReference", "DuplicateMetadata", "DependencyGraph", "DependencyGraphError",
     "MissingBlockingDependencyError", "BlockingDependencyError", "DependencyCycleError",
     "CreatorIdentity", "ProjectRegistration", "ProjectStatus",
-    "TrustedHostAssetUploadService", "TrustedHostProjectContext", "TrustedHostProjectResolver",
+    "TrustedHostAssetUploadService", "TrustedHostLifecycleService",
+    "TrustedHostProjectContext", "TrustedHostProjectResolver",
     "TrustedProjectResolutionError", "TrustedProjectNotRegisteredError",
     "TrustedProjectBindingError", "TrustedProjectInactiveError",
     "CreatorApproval", "CreatorApprovalDecision", "CreatorApprovalError",
