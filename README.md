@@ -8,7 +8,7 @@ The current implementation includes durable operation envelopes, trusted-host ac
 
 - Canonical asset IDs and durable allocation counters.
 - Project registration and authoritative asset-record persistence.
-- GitHub-backed binary objects with size/SHA-256 verification.
+- Authenticated GitHub Contents HTTP transport and GitHub-backed binary objects with size/SHA-256 verification.
 - Quota measurement, reservations, and admission checks.
 - Dependency-aware lifecycle rules, creator approval, and typed remote-absence evidence.
 - Trusted-host actor context and recoverable lifecycle orchestration across binary objects, registry records, and audit events.
@@ -24,9 +24,9 @@ The engine must not hardcode TaleSmith catalogues or production asset data.
 
 ## Safety model
 
-The package uses injected authenticated transports; it does not store or manage credentials. Unit tests use deterministic in-memory or simulated providers. GitHub Contents compare-and-swap protects individual document writes but is not a distributed lock or a transaction across binary objects, registry records, quota ledgers, operation envelopes, and audit events.
+The package uses injected authenticated transports; it does not store or manage credentials. `GitHubContentsHTTPTransport` provides a standard-library HTTPS implementation with per-request token-provider injection, strict API-host validation, redirect rejection, and no automatic retries. See [`docs/architecture/github-contents-transport.md`](docs/architecture/github-contents-transport.md) for the runtime credential and recovery contract. Unit tests use deterministic in-memory or simulated providers. GitHub Contents compare-and-swap protects individual document writes but is not a distributed lock or a transaction across binary objects, registry records, quota ledgers, operation envelopes, and audit events.
 
-Lifecycle orchestration is implemented as a recoverable sequence, not a distributed transaction. The process-local project mutation queue serializes operations only within one process; the initial deployment must enforce one authoritative writer per project. Registry CAS conflicts and ambiguous provider outcomes are gated for reconciliation, and audit retries reuse a stable event ID. The remaining production blockers include broader recovery coverage, a concrete trusted-host proof adapter, secure runtime configuration, upload/retrieval and quota integration, and an operational single-writer boundary. Production use remains disabled until those gates are reviewed and validated.
+Lifecycle orchestration is implemented as a recoverable sequence, not a distributed transaction. The process-local project mutation queue serializes operations only within one process; the initial deployment must enforce one authoritative writer per project. Registry CAS conflicts and ambiguous provider outcomes are gated for reconciliation, and audit retries reuse a stable event ID. The remaining production blockers include broader recovery coverage, a concrete trusted-host proof adapter, deployment-owned secure credential provisioning/rotation and adapter wiring, controlled live-provider validation, and an operational single-writer boundary. Upload, verified retrieval, and quota-reserved upload orchestration exist at the engine-contract level; TaleSmith host integration remains pending. Production use remains disabled until those gates are reviewed and validated.
 
 No production registration, assets, or registry state are created by installing or testing this package.
 
