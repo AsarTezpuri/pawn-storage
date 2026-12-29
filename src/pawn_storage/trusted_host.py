@@ -97,7 +97,7 @@ class TrustedHostProjectResolver:
             not isinstance(registration_path, str)
             or registration_path.startswith("/")
             or "\\" in registration_path
-            or "\\x00" in registration_path
+            or "\x00" in registration_path
             or any(part in {"", ".", ".."} for part in registration_path.split("/"))
         ):
             raise ValueError("registration_path must be a safe repository-relative POSIX path")
