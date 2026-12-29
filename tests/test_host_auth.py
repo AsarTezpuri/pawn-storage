@@ -284,3 +284,71 @@ def test_callback_key_resolver_fails_closed_for_missing_short_or_failed_secrets(
 def test_callback_key_resolver_requires_a_callable():
     with pytest.raises(ValueError, match="callable"):
         CallbackHostAssertionKeyResolver(None)
+
+
+
+from pawn_storage.host_auth_issuer import (
+    HMACHostActorAssertionIssuer,
+    HostActorAssertionIssuanceError,
+)
+
+
+def test_hmac_issuer_creates_short_lived_assertion_accepted_by_verifier():
+    from pawn_storage.host_auth_hmac import HMACHostActorProofVerifier
+
+    keys = {"issuer-key-v1": HMAC_KEY}
+    resolver = type("Resolver", (), {"get_key": lambda self, key_id: keys.get(key_id)})()
+    issuer = HMACHostActorAssertionIssuer(
+        key_resolver=resolver,
+        key_id="issuer-key-v1",
+        host_issuer="https://trusted-host.example",
+        audience="pawn-storage",
+        lifetime=timedelta(minutes=2),
+        clock=lambda: NOW,
+    )
+    issued = issuer.issue(
+        actor_identity=IDENTITY,
+        project_id="talesmith",
+        authentication_method="oidc",
+    )
+    assert issued.issued_at == NOW
+    assert issued.expires_at == NOW + timedelta(minutes=2)
+    assert issued.actor_identity == IDENTITY
+    assert HMACHostActorProofVerifier(
+        key_resolver=resolver,
+        replay_guard=ReplayGuard(),
+        expected_issuer="https://trusted-host.example",
+        expected_audience="pawn-storage",
+    ).verify(issued) is True
+
+
+def test_hmac_issuer_rejects_unverified_identity_and_missing_or_revoked_key():
+    resolver = type("Resolver", (), {"get_key": lambda self, key_id: None})()
+    issuer = HMACHostActorAssertionIssuer(
+        key_resolver=resolver,
+        key_id="revoked-key",
+        host_issuer="https://trusted-host.example",
+        audience="pawn-storage",
+        clock=lambda: NOW,
+    )
+    with pytest.raises(HostActorAssertionIssuanceError, match="CreatorIdentity"):
+        issuer.issue(actor_identity="user-42", project_id="talesmith", authentication_method="oidc")
+    with pytest.raises(HostActorAssertionIssuanceError, match="signing key"):
+        issuer.issue(actor_identity=IDENTITY, project_id="talesmith", authentication_method="oidc")
+
+
+def test_hmac_issuer_rejects_long_lifetime_and_naive_clock():
+    resolver = type("Resolver", (), {"get_key": lambda self, key_id: HMAC_KEY})()
+    with pytest.raises(ValueError, match="five minutes"):
+        HMACHostActorAssertionIssuer(
+            key_resolver=resolver, key_id="key-v1",
+            host_issuer="issuer", audience="pawn-storage",
+            lifetime=timedelta(minutes=6),
+        )
+    issuer = HMACHostActorAssertionIssuer(
+        key_resolver=resolver, key_id="key-v1",
+        host_issuer="issuer", audience="pawn-storage",
+        clock=lambda: datetime(2026, 12, 29, 12, 0),
+    )
+    with pytest.raises(HostActorAssertionIssuanceError, match="timezone-aware"):
+        issuer.issue(actor_identity=IDENTITY, project_id="talesmith", authentication_method="oidc")
