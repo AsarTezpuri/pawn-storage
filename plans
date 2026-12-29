@@ -89,6 +89,8 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Post-merge `main` CI [run #52585924123](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52585924123) passed on PR #28 merge commit (361 tests).
 - [x] PR #29 exact-head full CI [run #52586528144](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52586528144) passed (378 tests); PR #29 squash-merged as `3a588d725f9a1a8400232fd4ab9d2b36fc229b6842f99dbad7857dff14320950`.
 - [x] Post-merge `main` CI [run #52586643233](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52586643233) passed on PR #29 merge commit (378 tests).
+- [x] PR #30 exact-head full CI [run #52586910622](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52586910622) passed (379 tests); PR #30 squash-merged as `ff899df554e6900f2d97f8815d76f20d15f77abd9d3d188d7acce4bbe73f8f9f`.
+- [x] Post-merge `main` CI [run #52587041033](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52587041033) passed on PR #30 merge commit (379 tests).
 
 ## 4. Implementation roadmap and outstanding work
 
@@ -187,6 +189,8 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Multi-host failure-injection tests pass.
 
 ## 8. Change log
+
+- **2026-12-29:** PR #30 merged after exact-head full CI run #52586910622 passed (379 tests); post-merge `main` CI run #52587041033 also passed (379 tests). Removed the final known `TS-assets`-specific wording from the reusable creator-approval validation error; invalid IDs now report a generic canonical Asset ID requirement. Added a regression test ensuring project names do not leak into core validation messages. Squash merge: `ff899df554e6900f2d97f8815d76f20d15f77abd9d3d188d7acce4bbe73f8f9f`.
 
 - **2026-12-29:** PR #29 merged after exact-head full CI run #52586528144 passed (378 tests); post-merge `main` CI run #52586643233 also passed (378 tests). Added `GitHubContentsHTTPTransport`, a standard-library HTTPS implementation of the shared Contents transport contract. It accepts an injected runtime token provider, requests a fresh token per call, restricts URLs to safe `api.github.com` repository endpoints, rejects redirects, maps HTTP errors with provider request IDs, and never retries ambiguous writes. No production credentials or live provider operations were added. Squash merge: `3a588d725f9a1a8400232fd4ab9d2b36fc229b6842f99dbad7857dff14320950`.
 
