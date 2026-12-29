@@ -38,7 +38,7 @@ def make_record(**changes):
         updated_at=NOW,
         revision=1,
         duplicate=DuplicateMetadata(),
-        dependencies=(DependencyReference("scene", "scene-12"),),
+        dependencies=(DependencyReference("informational", "scene-12"),),
     )
     values.update(changes)
     return AssetRecord(**values)
