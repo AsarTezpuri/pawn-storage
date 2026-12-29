@@ -211,7 +211,7 @@ def test_ambiguous_remote_write_is_reconciled_by_reading_committed_record():
     result = service.transition(
         target=AssetStatus.TRASH, actor_id="creator", reason="archive",
         transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-        dependency_check_passed=True, verified_repository_path="trash/asset.webp",
+        verified_repository_path="trash/asset.webp",
         verified_preview_path="trash/preview.webp",
     )
     assert result.already_applied is True
@@ -224,7 +224,7 @@ def test_sha_conflict_reloads_and_retries_without_losing_record():
     result = service.transition(
         target=AssetStatus.TRASH, actor_id="creator", reason="archive",
         transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-        dependency_check_passed=True, verified_repository_path="trash/asset.webp",
+        verified_repository_path="trash/asset.webp",
         verified_preview_path="trash/preview.webp",
     )
     assert result.current_record.status is AssetStatus.TRASH
@@ -264,7 +264,7 @@ def test_retry_exhaustion_and_remote_uncertainty_are_typed():
         service.transition(
             target=AssetStatus.TRASH, actor_id="creator", reason="archive",
             transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-            dependency_check_passed=True, verified_repository_path="trash/asset.webp",
+            verified_repository_path="trash/asset.webp",
             verified_preview_path="trash/preview.webp",
         )
 
@@ -275,24 +275,26 @@ def test_retry_exhaustion_and_remote_uncertainty_are_typed():
     store2 = MemoryStore(make_record())
     store2.failure = "ambiguous-no-write"
     uncertain = AssetLifecycleCoordinator(
-        store2, project_id="talesmith", mutation_queue=ProjectMutationQueue()
+        store2, project_id="talesmith", mutation_queue=ProjectMutationQueue(),
+        dependency_graph_loader=lambda: [store2.record] if store2.record is not None else [],
     )
     with pytest.raises(AssetLifecycleReconciliationRequiredError):
         uncertain.transition(
             target=AssetStatus.TRASH, actor_id="creator", reason="archive",
             transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-            dependency_check_passed=True, verified_repository_path="trash/asset.webp",
+            verified_repository_path="trash/asset.webp",
             verified_preview_path="trash/preview.webp",
         )
 
     unreadable = UnreadableStore(make_record())
     unsafe = AssetLifecycleCoordinator(
-        unreadable, project_id="talesmith", mutation_queue=ProjectMutationQueue()
+        unreadable, project_id="talesmith", mutation_queue=ProjectMutationQueue(),
+        dependency_graph_loader=lambda: [unreadable.record] if unreadable.record is not None else [],
     )
     with pytest.raises(RegistrationRemoteError):
         unsafe.transition(
             target=AssetStatus.TRASH, actor_id="creator", reason="archive",
             transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-            dependency_check_passed=True, verified_repository_path="trash/asset.webp",
+            verified_repository_path="trash/asset.webp",
             verified_preview_path="trash/preview.webp",
         )
