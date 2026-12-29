@@ -203,3 +203,75 @@ class TrustedHostAssetUploadService:
         context.assert_fresh(at=now, max_age=self.max_context_age)
         actor.assert_valid_for(project_id=context.registration.project_id, at=now)
         return upload(operation_id, **upload_arguments)
+
+
+class TrustedHostLifecycleService:
+    """Authenticated lifecycle entrypoint bound to a freshly resolved project."""
+
+    def __init__(
+        self,
+        *,
+        project_resolver: TrustedHostProjectResolver,
+        coordinator_factory: Callable[[TrustedHostProjectContext], object],
+        clock: Callable[[], datetime],
+        max_context_age: timedelta = timedelta(seconds=60),
+    ) -> None:
+        if not isinstance(project_resolver, TrustedHostProjectResolver):
+            raise ValueError("project_resolver must be a TrustedHostProjectResolver")
+        if not callable(coordinator_factory) or not callable(clock):
+            raise ValueError("coordinator_factory and clock must be callable")
+        if not isinstance(max_context_age, timedelta) or max_context_age <= timedelta(0):
+            raise ValueError("max_context_age must be a positive timedelta")
+        self.project_resolver = project_resolver
+        self.coordinator_factory = coordinator_factory
+        self.clock = clock
+        self.max_context_age = max_context_age
+
+    def execute(
+        self,
+        actor: AuthenticatedHostActor,
+        *,
+        asset_id: str,
+        target,
+        operation_id: str,
+        expected_asset_revision: int,
+        reason: str,
+        creator_approval=None,
+    ):
+        """Resolve current project and actor immediately before lifecycle execution."""
+        if not isinstance(actor, AuthenticatedHostActor):
+            raise HostActorAuthenticationError(
+                "a verified authenticated host actor context is required"
+            )
+        context = self.project_resolver.load_active()
+        now = self.clock()
+        context.assert_fresh(at=now, max_age=self.max_context_age)
+        actor.assert_valid_for(project_id=context.registration.project_id, at=now)
+
+        coordinator = self.coordinator_factory(context)
+        if (
+            getattr(coordinator, "project_id", None) != context.registration.project_id
+            or getattr(coordinator, "project_registration", None) != context.registration
+        ):
+            raise TrustedProjectBindingError(
+                "lifecycle coordinator is not bound to the resolved project registration"
+            )
+        execute = getattr(coordinator, "execute", None)
+        if not callable(execute):
+            raise TrustedProjectBindingError(
+                "trusted-host factory did not return a lifecycle coordinator"
+            )
+
+        now = self.clock()
+        context.assert_fresh(at=now, max_age=self.max_context_age)
+        actor.assert_valid_for(project_id=context.registration.project_id, at=now)
+        return execute(
+            asset_id=asset_id,
+            target=target,
+            operation_id=operation_id,
+            expected_asset_revision=expected_asset_revision,
+            reason=reason,
+            actor=actor,
+            at=now,
+            creator_approval=creator_approval,
+        )

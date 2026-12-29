@@ -9,6 +9,7 @@ from pawn_storage.quota import QuotaPolicy
 from pawn_storage.trusted_host import (
     TrustedHostProjectContext,
     TrustedHostAssetUploadService,
+    TrustedHostLifecycleService,
     TrustedHostProjectResolver,
     TrustedProjectBindingError,
     TrustedProjectInactiveError,
@@ -271,4 +272,80 @@ def test_trusted_host_upload_rechecks_actor_after_factory_construction():
     )
     with pytest.raises(HostActorAuthenticationError, match="not currently valid"):
         service.upload(authenticated_actor(expires_at=NOW + timedelta(seconds=10)), "upload-1")
+    assert made[0].calls == []
+
+
+class LifecycleCoordinatorStub:
+    def __init__(self, project_registration):
+        self.project_registration = project_registration
+        self.project_id = project_registration.project_id
+        self.calls = []
+
+    def execute(self, **kwargs):
+        self.calls.append(kwargs)
+        return {"operation_id": kwargs["operation_id"], "executed": True}
+
+
+def make_lifecycle_service(*, project_status=ProjectStatus.ACTIVE, coordinator_registration=None):
+    project_registration = registration(status=project_status)
+    store = RegistrationStore(
+        StoredProjectRegistration(project_registration, "registration-blob")
+    )
+    host_resolver = resolver(store)
+    made = []
+
+    def factory(context):
+        selected = coordinator_registration or context.registration
+        coordinator = LifecycleCoordinatorStub(selected)
+        made.append(coordinator)
+        return coordinator
+
+    service = TrustedHostLifecycleService(
+        project_resolver=host_resolver,
+        coordinator_factory=factory,
+        clock=lambda: NOW,
+    )
+    return service, store, made
+
+
+def test_trusted_host_lifecycle_entrypoint_binds_actor_and_fresh_project_context():
+    service, store, made = make_lifecycle_service()
+    result = service.execute(
+        authenticated_actor(),
+        asset_id="ts-th.fu.mo.ni-bg-img-2912.0001",
+        target="trash",
+        operation_id="lifecycle-1",
+        expected_asset_revision=3,
+        reason="unused asset",
+    )
+    assert result == {"operation_id": "lifecycle-1", "executed": True}
+    assert store.calls == 1
+    assert made[0].calls[0]["actor"] == authenticated_actor()
+    assert made[0].calls[0]["at"] == NOW
+    assert made[0].calls[0]["creator_approval"] is None
+
+
+def test_trusted_host_lifecycle_rejects_unverified_actor_and_inactive_project():
+    service, store, made = make_lifecycle_service()
+    with pytest.raises(HostActorAuthenticationError, match="verified authenticated"):
+        service.execute(None, asset_id="asset", target="trash", operation_id="op",
+                        expected_asset_revision=1, reason="test")
+    assert store.calls == 0
+
+    inactive, _, inactive_made = make_lifecycle_service(
+        project_status=ProjectStatus.ARCHIVED
+    )
+    with pytest.raises(TrustedProjectInactiveError):
+        inactive.execute(authenticated_actor(), asset_id="asset", target="trash",
+                         operation_id="op", expected_asset_revision=1, reason="test")
+    assert inactive_made == []
+
+
+def test_trusted_host_lifecycle_rejects_coordinator_for_another_registration():
+    service, _, made = make_lifecycle_service(
+        coordinator_registration=registration(repository_name="wrong-repo")
+    )
+    with pytest.raises(TrustedProjectBindingError, match="not bound"):
+        service.execute(authenticated_actor(), asset_id="asset", target="trash",
+                        operation_id="op", expected_asset_revision=1, reason="test")
     assert made[0].calls == []
