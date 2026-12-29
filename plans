@@ -91,6 +91,8 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Post-merge `main` CI [run #52586643233](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52586643233) passed on PR #29 merge commit (378 tests).
 - [x] PR #30 exact-head full CI [run #52586910622](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52586910622) passed (379 tests); PR #30 squash-merged as `ff899df554e6900f2d97f8815d76f20d15f77abd9d3d188d7acce4bbe73f8f9f`.
 - [x] Post-merge `main` CI [run #52587041033](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52587041033) passed on PR #30 merge commit (379 tests).
+- [x] PR #31 exact-head full CI [run #52587527940](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52587527940) passed (382 tests); PR #31 squash-merged as `af569aae6cea5054020f1ce0cb8d869418d3d491c89d4f3a9a91a30f86c5ea13`.
+- [x] Post-merge `main` CI [run #52587638151](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52587638151) passed on PR #31 merge commit (382 tests).
 
 ## 4. Implementation roadmap and outstanding work
 
@@ -189,6 +191,8 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Multi-host failure-injection tests pass.
 
 ## 8. Change log
+
+- **2026-12-29:** PR #31 merged after exact-head full CI run #52587527940 passed (382 tests); post-merge `main` CI run #52587638151 also passed (382 tests). Added a stateful mocked GitHub Contents/Blobs API integration suite exercising the real registration store (create/read/CAS), binary store (upload/read/delete/exact absence), and audit store (idempotent append/replay) through `GitHubContentsHTTPTransport`. No live repository writes or credentials were used. Squash merge: `af569aae6cea5054020f1ce0cb8d869418d3d491c89d4f3a9a91a30f86c5ea13`.
 
 - **2026-12-29:** PR #30 merged after exact-head full CI run #52586910622 passed (379 tests); post-merge `main` CI run #52587041033 also passed (379 tests). Removed the final known `TS-assets`-specific wording from the reusable creator-approval validation error; invalid IDs now report a generic canonical Asset ID requirement. Added a regression test ensuring project names do not leak into core validation messages. Squash merge: `ff899df554e6900f2d97f8815d76f20d15f77abd9d3d188d7acce4bbe73f8f9f`.
 
