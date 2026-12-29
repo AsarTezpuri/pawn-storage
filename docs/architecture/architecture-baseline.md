@@ -1,15 +1,15 @@
 # pawn-storage Architecture Baseline
 
-**Status:** Draft baseline for Loop 001  
-**Date:** 2026-12-29  
-**Branch:** `docs/loop-001-architecture-baseline`
+**Status:** Historical architecture baseline (Loop 001); implementation has since advanced.  
+**Original date:** 2026-12-29  
+**Current implementation status:** See the repository-root [`plans`](../../plans) tracker. This document preserves the original decisions and design rationale; it is not a live implementation checklist.
 
 ## 1. Purpose
 
 `pawn-storage` is one reusable, project-agnostic storage engine. It manages assets for multiple independently registered projects. It is not a TaleSmith-specific implementation and must not require a separate engine copy for each project.
 
 Examples:
-- Engine repository: `codistic-pawn/pawn-storage`
+- Engine repository: `AsarTezpuri/pawn-storage`
 - TaleSmith asset repository: `TS-assets`
 - A future Clash of Clans asset repository: `COC-assets`
 
@@ -276,7 +276,7 @@ Official GitHub documentation reviewed on 2026-12-29:
 
 These limits mean the 800 MB logical quota is not a guarantee of physical repository storage. Git history can grow beyond current-file usage. A project repository may eventually exceed GitHub's recommended size even while logical current assets remain under 800 MB. This is a material architecture risk to monitor.
 
-## 14. Explicit non-goals for Loop 001
+## 14. Explicit non-goals for the original Loop 001 design PR (historical)
 
 - No production asset uploads.
 - No deletion or cleanup execution.
@@ -286,7 +286,7 @@ These limits mean the 800 MB logical quota is not a guarantee of physical reposi
 - No dashboard deployment or credential setup until its runtime and authorization boundary are defined.
 - No runtime storage engine implementation in the architecture-baseline PR.
 
-## 15. Validation gates before runtime implementation
+## 15. Original validation gates before runtime implementation (historical)
 
 1. Confirm the execution/runtime environment for the engine and dashboard.
 2. Validate how private asset repositories will be accessed securely by that runtime.
@@ -295,7 +295,7 @@ These limits mean the 800 MB logical quota is not a guarantee of physical reposi
 5. Finalize registry file/index layout and concurrency strategy from the prototype.
 6. Define automated tests for ID allocation, quota reservations, duplicate classification, registry reconciliation, dependency protection, Trash accounting and project isolation.
 
-Only after these gates are reviewed should implementation of the runtime engine begin.
+These were gates for beginning runtime implementation. Runtime engine implementation has since begun; the remaining release blockers are tracked in the repository-root `plans` file. Production initialization and destructive live operations remain disabled.
 
 
 ## 16. Architecture review addendum (2026-12-29)
@@ -363,7 +363,7 @@ The repository does not yet establish a trusted always-on server, hosting target
 
 ### 16.7 CI status
 
-At the time of this review, the repository has no GitHub Actions workflow runs for the architecture PR commit. This is a documentation-only PR, so no runtime test suite exists yet. A later implementation PR must introduce CI before runtime code is merged; do not report CI as passed until a real workflow run succeeds.
+This paragraph records the CI state at the time of the original architecture review only. It is historical and superseded: the repository now has a GitHub Actions pytest workflow, and implementation PRs are required to pass exact-head CI before merge. Current CI evidence is recorded in the repository-root `plans` tracker.
 
 ### 16.8 Remaining implementation gates
 
@@ -398,4 +398,4 @@ This is an integration direction, not a deployment commitment. The first TaleSmi
 
 ## 18. Repository availability note
 
-A read-only audit of repositories visible to the connected GitHub account found the private `codistic-pawn/TaleSmith` repository and `codistic-pawn/pawn-storage`. A separate `TS-assets` repository was not present in the returned repository list at the time of this audit. Do not silently substitute the existing TaleSmith code repository for the approved separate asset repository. Create/register `TS-assets` only as a deliberate, separately authorized project setup step.
+The earlier repository audit was time-bound and is no longer a current inventory. The approved repository boundary is now `AsarTezpuri/pawn-storage` for reusable engine code, `AsarTezpuri/TS-assets` for TaleSmith-specific assets and registry state, and TaleSmith for application workflows. Do not infer production initialization, asset population, repository visibility, or credentials from repository existence alone; the current `plans` tracker records which setup and integration gates remain open.
