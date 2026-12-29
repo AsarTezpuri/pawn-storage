@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Protocol
+from typing import Callable, Iterable, Protocol
 
+from .dependency_graph import DependencyGraph, DependencyGraphError
 from .mutation_queue import ProjectMutationQueue
 from .persistence import (
     GitHubContentsAssetRecordStore,
@@ -39,6 +40,10 @@ class AssetLifecycleReconciliationRequiredError(AssetLifecycleError):
     """A remote write outcome remains uncertain and requires reconciliation."""
 
 
+class AssetDependencyCheckError(AssetLifecycleError):
+    """The current complete dependency graph could not be loaded or validated."""
+
+
 @dataclass(frozen=True, slots=True)
 class AssetLifecycleReceipt:
     previous_record: AssetRecord
@@ -63,7 +68,7 @@ def transition_asset_record(
     reason: str,
     transition_at: datetime,
     evidence_reference: str,
-    dependency_check_passed: bool = False,
+    dependency_graph: DependencyGraph | None = None,
     verified_repository_path: str | None = None,
     verified_preview_path: str | None = None,
     creator_approval_id: str | None = None,
@@ -88,9 +93,23 @@ def transition_asset_record(
     if target is record.status:
         return record
 
+    allowed_transitions = {
+        (AssetStatus.ACTIVE, AssetStatus.TRASH),
+        (AssetStatus.TRASH, AssetStatus.ACTIVE),
+        (AssetStatus.TRASH, AssetStatus.PERMANENTLY_DELETED),
+    }
+    if (record.status, target) not in allowed_transitions:
+        raise InvalidAssetTransitionError(
+            f"transition from {record.status.value} to {target.value} is not permitted"
+        )
+    if not isinstance(dependency_graph, DependencyGraph):
+        raise InvalidAssetTransitionError("every lifecycle transition requires a current dependency graph")
+    try:
+        dependency_graph.assert_transition_allowed(record.asset_id, expected_record=record)
+    except DependencyGraphError as exc:
+        raise InvalidAssetTransitionError(str(exc)) from exc
+
     if record.status is AssetStatus.ACTIVE and target is AssetStatus.TRASH:
-        if dependency_check_passed is not True:
-            raise InvalidAssetTransitionError("moving an asset to Trash requires a passed dependency check")
         if not isinstance(verified_repository_path, str) or not verified_repository_path.strip():
             raise InvalidAssetTransitionError("Trash transition requires a verified destination path")
         if record.preview_path is not None and (
@@ -162,6 +181,7 @@ class AssetLifecycleCoordinator:
         *,
         project_id: str,
         mutation_queue: ProjectMutationQueue,
+        dependency_graph_loader: Callable[[], Iterable[AssetRecord]],
         max_attempts: int = 3,
         commit_message: str = "Update asset lifecycle",
     ) -> None:
@@ -171,6 +191,8 @@ class AssetLifecycleCoordinator:
             raise ValueError("project_id must be a non-empty string")
         if not isinstance(mutation_queue, ProjectMutationQueue):
             raise ValueError("mutation_queue must be a ProjectMutationQueue")
+        if not callable(dependency_graph_loader):
+            raise ValueError("dependency_graph_loader must return the current complete project record set")
         if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or max_attempts < 1:
             raise ValueError("max_attempts must be a positive integer")
         if not isinstance(commit_message, str) or not commit_message.strip():
@@ -178,6 +200,7 @@ class AssetLifecycleCoordinator:
         self.store = store
         self.project_id = project_id
         self.mutation_queue = mutation_queue
+        self.dependency_graph_loader = dependency_graph_loader
         self.max_attempts = max_attempts
         self.commit_message = commit_message
 
@@ -189,7 +212,6 @@ class AssetLifecycleCoordinator:
         reason: str,
         transition_at: datetime,
         evidence_reference: str,
-        dependency_check_passed: bool = False,
         verified_repository_path: str | None = None,
         verified_preview_path: str | None = None,
         creator_approval_id: str | None = None,
@@ -208,10 +230,16 @@ class AssetLifecycleCoordinator:
                     return AssetLifecycleReceipt(
                         current, current, actor_id, reason, transition_at, evidence_reference, True
                     )
+                try:
+                    dependency_graph = DependencyGraph(tuple(self.dependency_graph_loader()))
+                except Exception as exc:
+                    raise AssetDependencyCheckError(
+                        "could not load and validate the complete current dependency graph; lifecycle change blocked"
+                    ) from exc
                 updated = transition_asset_record(
                     current, target, actor_id=actor_id, reason=reason,
                     transition_at=transition_at, evidence_reference=evidence_reference,
-                    dependency_check_passed=dependency_check_passed,
+                    dependency_graph=dependency_graph,
                     verified_repository_path=verified_repository_path,
                     verified_preview_path=verified_preview_path,
                     creator_approval_id=creator_approval_id,
