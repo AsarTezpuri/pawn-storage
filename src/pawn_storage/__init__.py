@@ -12,8 +12,12 @@ from .quota_admission import (
     QuotaOperationAlreadyResolvedError, StaleUsageSnapshotError,
 )
 from .mutation_queue import ProjectMutationQueue
+from .dependency_graph import (
+    BlockingDependencyError, DependencyCycleError, DependencyGraph,
+    DependencyGraphError, MissingBlockingDependencyError,
+)
 from .lifecycle import (
-    AssetLifecycleConflictError, AssetLifecycleCoordinator, AssetLifecycleReceipt,
+    AssetDependencyCheckError, AssetLifecycleConflictError, AssetLifecycleCoordinator, AssetLifecycleReceipt,
     AssetLifecycleReconciliationRequiredError, AssetProjectMismatchError,
     AssetRecordNotFoundError, InvalidAssetTransitionError, transition_asset_record,
 )
@@ -55,7 +59,7 @@ __all__ = [
     "MeasuredUsageSnapshot", "MissingUsageSnapshotError", "QuotaAdmissionConflictError",
     "QuotaAdmissionResult", "QuotaAdmissionService", "QuotaExceededError",
     "QuotaOperationAlreadyResolvedError", "StaleUsageSnapshotError", "ProjectMutationQueue",
-    "AssetLifecycleConflictError", "AssetLifecycleCoordinator", "AssetLifecycleReceipt",
+    "AssetDependencyCheckError", "AssetLifecycleConflictError", "AssetLifecycleCoordinator", "AssetLifecycleReceipt",
     "AssetLifecycleReconciliationRequiredError", "AssetProjectMismatchError",
     "AssetRecordNotFoundError", "InvalidAssetTransitionError", "transition_asset_record",
     "OperationEnvelope", "OperationStatus", "StoredOperationEnvelope",
@@ -64,7 +68,9 @@ __all__ = [
     "record_lifecycle_audit", "AuditEvent", "AuditEventConflictError", "AuditEventStoreError",
     "GitHubContentsAuditEventStore", "StoredAuditEvent",
     "AssetRecord", "AssetScope", "AssetStatus", "DEFAULT_QUOTA_POLICY",
-    "DependencyReference", "DuplicateMetadata", "ProjectRegistration", "ProjectStatus",
+    "DependencyReference", "DuplicateMetadata", "DependencyGraph", "DependencyGraphError",
+    "MissingBlockingDependencyError", "BlockingDependencyError", "DependencyCycleError",
+    "ProjectRegistration", "ProjectStatus",
     "GitHubContentsRegistrationStore", "GitHubContentsAssetRecordStore",
     "StoredAssetRecord", "StoredProjectRegistration", "QuotaPolicy",
 ]

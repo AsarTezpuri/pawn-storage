@@ -38,10 +38,28 @@ def make_record(**changes):
         updated_at=NOW,
         revision=1,
         duplicate=DuplicateMetadata(),
-        dependencies=(DependencyReference("scene", "scene-12"),),
+        dependencies=(DependencyReference("informational", "scene-12"),),
     )
     values.update(changes)
     return AssetRecord(**values)
+
+
+
+@pytest.mark.parametrize("kind", ["scene", "asset", "", None])
+def test_dependency_reference_rejects_unapproved_kinds(kind):
+    with pytest.raises(ValueError, match="dependency kind"):
+        DependencyReference(kind, "scene-12")
+
+
+@pytest.mark.parametrize("reference_id", ["scene-12", "not-an-asset-id", "../bad"])
+def test_blocking_dependency_requires_canonical_asset_id(reference_id):
+    with pytest.raises(ValueError, match="valid TS-assets Asset ID"):
+        DependencyReference("blocking", reference_id)
+
+
+def test_informational_and_external_dependency_ids_can_be_non_asset_references():
+    assert DependencyReference("informational", "scene-12").kind == "informational"
+    assert DependencyReference("external", "remote-project:asset-01").kind == "external"
 
 
 def test_valid_record_round_trips_through_dict_and_json():
@@ -134,7 +152,7 @@ def test_rejects_updated_before_created():
 
 
 def test_rejects_duplicate_dependency_references():
-    dep = DependencyReference("scene", "scene-12")
+    dep = DependencyReference("informational", "scene-12")
     with pytest.raises(ValueError):
         make_record(dependencies=(dep, dep))
 
