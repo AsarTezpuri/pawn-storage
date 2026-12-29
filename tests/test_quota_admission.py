@@ -280,7 +280,7 @@ def test_committed_uploads_after_snapshot_remain_counted_until_inventory_refresh
         snapshot=snapshot(active=220, verified_at=NOW + timedelta(seconds=2)),
         now=NOW + timedelta(seconds=3),
     )
-    assert refreshed.outstanding_reserved_bytes == 30
+    assert refreshed.outstanding_reserved_bytes == 60
     assert refreshed.effective_usage_bytes == 250
     assert refreshed.projected_usage_bytes == 280
 
