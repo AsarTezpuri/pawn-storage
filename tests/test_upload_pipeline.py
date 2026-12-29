@@ -207,6 +207,7 @@ def test_end_to_end_upload_reserves_combined_size_and_commits_registry():
     assert receipt.record.status.value == "active"
     assert receipt.record.size_bytes == len(b"original")
     assert receipt.record.preview_size_bytes == len(b"preview")
+    assert receipt.record.stored_filename == "scene__ts-th.fu.mo.ni-bg-img-2912.0001.bin"
     assert receipt.record.sha256 == hashlib.sha256(b"original").hexdigest()
     assert receipt.record.preview_sha256 == hashlib.sha256(b"preview").hexdigest()
     assert receipt.record_blob_sha == "record-blob-1"
