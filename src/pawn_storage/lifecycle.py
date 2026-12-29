@@ -310,7 +310,6 @@ class AssetLifecycleCoordinator:
                     verified_creator_approval=verified_creator_approval,
                     verified_repository_path=verified_repository_path,
                     verified_preview_path=verified_preview_path,
-                    creator_approval_id=creator_approval_id,
                     verified_absent_paths=verified_absent_paths,
                 )
                 try:
