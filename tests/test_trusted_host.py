@@ -233,7 +233,9 @@ def test_trusted_host_upload_rejects_expired_actor_before_factory():
 def test_trusted_host_upload_rejects_inactive_project_before_factory():
     service, store, made = make_upload_service(project_status=ProjectStatus.SUSPENDED)
     with pytest.raises(TrustedProjectInactiveError):
-        service.upload(authenticated_actor(), "upload-1")
+        service.upload(
+            authenticated_actor(expires_at=NOW + timedelta(seconds=10)), "upload-1"
+        )
     assert made == []
 
 
@@ -247,7 +249,7 @@ def test_trusted_host_upload_rejects_coordinator_with_different_registration():
 
 
 def test_trusted_host_upload_rechecks_actor_after_factory_construction():
-    times = iter((NOW, NOW + timedelta(minutes=3)))
+    times = iter((NOW, NOW + timedelta(seconds=20)))
     project_registration = registration()
     store = RegistrationStore(
         StoredProjectRegistration(project_registration, "registration-blob")
