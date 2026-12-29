@@ -191,6 +191,8 @@ class OperationEnvelope:
             optional = {"lifecycle_evidence"}
             if not isinstance(value, dict) or not expected.issubset(value) or set(value) - expected - optional:
                 raise ValueError("operation envelope fields mismatch")
+            if "lifecycle_evidence" in value and not isinstance(value["lifecycle_evidence"], dict):
+                raise ValueError("lifecycle_evidence must be an object when present")
             if not isinstance(value["evidence_references"], list):
                 raise ValueError("evidence_references must be an array")
             created = datetime.fromisoformat(value["created_at"].replace("Z", "+00:00"))
