@@ -49,7 +49,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Operation envelopes/evidence: `operation_envelope.py`, `lifecycle_evidence.py`.
 - [x] Audit/reconciliation primitives: `audit.py`, `lifecycle_audit.py`, `reconciliation.py`.
 - [x] Process-local mutation queue: `mutation_queue.py`.
-- [x] Focused tests exist for the above primitive modules (22 test files observed at baseline; trusted-host authentication tests added on the current PR branch).
+- [x] Focused tests exist for the above primitive modules (22 test files observed at baseline; trusted-host authentication and lifecycle coordinator tests now merged).
 
 ### Repository and CI
 
@@ -57,29 +57,30 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] GitHub Actions test workflow exists.
 - [x] PR #8 lifecycle reason/fingerprint conformance merged.
 - [x] PR #9 trusted-host lifecycle orchestration design merged.
-- [x] Latest observed successful test workflow: [run #52561987379](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52561987379), completed successfully on the PR head associated with the latest merged documentation milestone.
-- [ ] Re-run CI on the current main head after the next code change. A prior successful run is not proof for future runtime changes.
+- [x] PR #10 trusted-host actor authentication and PR #11 lifecycle coordinator merged to `main`.
+- [x] Latest coordinator test workflow: [run #52572175401](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52572175401), completed successfully on the exact PR #11 head before squash merge.
+- [ ] Re-run CI on the current main head after subsequent runtime changes; the PR-head result validates the merged content, but main-head CI remains a separate check.
 
 ## 4. Implementation roadmap and outstanding work
 
 ### Lifecycle coordinator and trusted host
-- [ ] Inspect/freeze current interfaces: lifecycle, object executor, envelope store, evidence, registry, audit and mutation queue.
-- [~] Typed trusted-host actor assertion, proof-verifier contract and expiring project-scoped authenticated context implemented on PR branch; fail-closed tests added. Pending CI and merge before marking complete.
-- [~] Implemented `LifecycleOperationCoordinator` on the current PR branch: authenticated actor binding, full project mutation lease, durable envelope checkpoints, binary move/delete verification, registry CAS and stable audit event ID. Pending CI, review and merge.
-- [~] Coordinator persists `prepared` before provider calls and holds the project mutation lease across the workflow without nesting the existing non-reentrant lifecycle coordinator queue. Pending validation.
-- [~] Coordinator implements the ordered checkpoints `prepared → remote_started → remote_verified → registry_committed → audit_committed`; ambiguous binary outcomes are flagged for reconciliation. Pending CI and failure-injection expansion.
-- [~] Same operation ID is bound to request fingerprint, actor, revision, transition, reason and approval payload; mismatches rejected. Same completed request replays idempotently. Pending CI.
-- [~] Original and preview are executed independently using frozen paths; executor verifies destination size/SHA-256 and exact source absence. Pending CI.
-- [~] Per-object evidence is persisted when a binary phase fails; registry remains unchanged and operation is marked reconciliation-required. Pending CI.
-- [~] Registry transition occurs only after remote verification; permanent deletion requires verified absence proofs for every stored object. Pending CI.
-- [~] Stable deterministic audit event ID and append-only idempotent audit store are wired after registry commit. Retry path reuses envelope checkpoint and does not repeat binary operations. Pending CI.
+- [x] Inspect/freeze current interfaces: lifecycle, object executor, envelope store, evidence, registry, audit and mutation queue.
+- [x] Typed trusted-host actor assertion, proof-verifier contract and expiring project-scoped authenticated context implemented; fail-closed tests passed in merged PR #10.
+- [x] `LifecycleOperationCoordinator` merged in PR #11: authenticated actor binding, full process-local project mutation lease, durable envelope checkpoints, binary move/delete verification, registry CAS and stable audit event ID. This is a coordinator baseline, not a claim that every recovery path is complete.
+- [x] Coordinator persists `prepared` before provider calls and holds the project mutation lease across the workflow without nesting the existing non-reentrant lifecycle coordinator queue; PR #11 CI passed.
+- [x] Coordinator implements the ordered checkpoints `prepared → remote_started → remote_verified → registry_committed → audit_committed`; ambiguous binary outcomes are flagged for reconciliation. Broader recovery and failure-injection coverage remains open.
+- [x] Same operation ID is bound to request fingerprint, actor, revision, transition, reason and approval payload; mismatches rejected. Same completed request replay is covered by passing tests.
+- [x] Original and preview are executed independently using frozen paths; executor verifies destination size/SHA-256 and exact source absence.
+- [x] Per-object evidence is persisted when a binary phase fails; registry remains unchanged and operation is marked reconciliation-required in the tested partial-failure path.
+- [x] Registry transition occurs only after remote verification; permanent deletion code requires verified absence proofs for every stored object. Permanent-delete end-to-end validation remains outstanding.
+- [x] Stable deterministic audit event ID and append-only idempotent audit store are wired after registry commit. Tested successful path and replay; audit uncertainty injection remains outstanding.
 
 ### End-to-end and adversarial tests
-- [~] Initial in-memory binary, registry, envelope and audit fakes added with coordinator success, replay and uncertainty tests; more adversarial cases remain.
-- [~] Successful move-to-trash path tested; restore and permanent-delete end-to-end tests remain.
-- [~] Same-request replay and reason/revision conflict tests added; approval-payload conflict coverage remains.
-- [~] Focused missing/invalid/expired/cross-project actor-authentication tests added on PR branch; coordinator-level actor/creator/dependency tests remain pending.
-- [~] Preview-side partial binary failure and reconciliation-required behavior tested; original-side and provider timeout cases remain.
+- [x] Initial in-memory binary, registry, envelope and audit fakes added with coordinator success, replay and partial-binary uncertainty tests; more adversarial cases remain.
+- [x] Successful move-to-trash path tested; restore and permanent-delete end-to-end tests remain.
+- [x] Same-request replay and reason/revision conflict tests added; approval-payload conflict coverage remains.
+- [x] Focused missing/invalid/expired/cross-project actor-authentication tests and coordinator project-scope/expiry checks added; coordinator-level creator/dependency tests remain pending.
+- [x] Preview-side partial binary failure and reconciliation-required behavior tested; original-side and provider timeout cases remain.
 - [ ] Test registry CAS conflict and audit append uncertainty.
 - [ ] Test concurrent same-asset operations under single-writer boundary.
 - [ ] Prove uncertain states are never reported as success and destructive actions are never blindly repeated.
@@ -107,11 +108,11 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 
 Not confirmed as implemented end-to-end on current main:
 
-- [~] Actor assertion verification and project/expiry binding implemented on PR branch; coordinator authorization binding and trusted-host concrete proof adapter remain outstanding.
-- [ ] End-to-end lifecycle coordinator joining envelope, object executor, registry CAS and audit append.
+- [x] Actor assertion verification and project/expiry binding implemented and merged; concrete trusted-host proof adapter and deployment integration remain outstanding.
+- [x] Baseline lifecycle coordinator joins envelope, object executor, registry CAS and audit append; complete recovery orchestration and all failure-path tests remain open.
 - [ ] Full recovery orchestration for ambiguous provider, registry and audit outcomes.
 - [ ] Host-level project lease held across the complete operation; current queue is process-local only.
-- [ ] End-to-end tests proving the full lifecycle sequence and failure paths.
+- [~] End-to-end in-memory test proves the successful active-to-trash sequence and selected failure/replay paths; restore, permanent-delete and broader failure-path coverage remain.
 - [ ] Trusted-host adapter and secure runtime configuration for application use.
 - [ ] TaleSmith integration tests against TS-assets contracts.
 - [ ] Controlled live-repository validation of upload, read-back, conditional mutation and absence proof, only after host/security boundary is ready.
@@ -151,4 +152,5 @@ Not confirmed as implemented end-to-end on current main:
 
 ## 8. Change log
 
+- **2026-12-29:** PR #10 merged trusted-host actor authentication and PR #11 merged the recoverable lifecycle coordinator baseline. PR #11 exact-head CI run #52572175401 passed. Added trusted-clock actor-expiry validation and a regression test before merge. Restore/permanent-delete and adversarial recovery coverage remain explicitly incomplete.
 - **2026-12-29:** Initial audited plan created from current main, merged lifecycle fingerprint work, orchestration design, source/test inventory and observed CI state.
