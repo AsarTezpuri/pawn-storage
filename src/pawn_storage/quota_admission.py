@@ -90,7 +90,9 @@ class QuotaAdmissionService:
     """Admit and persist reservations while holding the caller project queue lease.
 
     The guard must be the consuming application approved per-project single-writer
-    queue context. This service does not create a distributed lock.
+    queue context. This service does not create a distributed lock. Admission also
+    carries forward committed uploads newer than the supplied inventory snapshot,
+    preventing stale scans from temporarily freeing already-consumed quota.
     """
     def __init__(
         self, store: GitHubContentsQuotaReservationStore, *,
