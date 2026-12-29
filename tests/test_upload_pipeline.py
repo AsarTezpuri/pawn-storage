@@ -53,6 +53,11 @@ class MemoryQuotaStore:
 
 
 class MemoryCounterStore:
+    owner = "AsarTezpuri"
+    repository = "TS-assets"
+    branch = "main"
+    project_id = "talesmith"
+    project_code = "ts"
     def __init__(self):
         self.states = {}
         self.version = 0
@@ -75,6 +80,9 @@ class MemoryCounterStore:
 
 
 class MemoryBinaryStore:
+    owner = "AsarTezpuri"
+    repository = "TS-assets"
+    branch = "main"
     def __init__(self):
         self.objects = {}
         self.fail_after_create_path = None
@@ -102,6 +110,10 @@ class MemoryBinaryStore:
 
 
 class MemoryRecordStore:
+    owner = "AsarTezpuri"
+    repository = "TS-assets"
+    branch = "main"
+    path = "registry/assets/record.json"
     def __init__(self):
         self.record = None
         self.blob_sha = None
@@ -296,3 +308,34 @@ def test_project_registration_and_quota_store_must_match():
             binary_path_resolver=lambda asset_id, role: f"assets/{asset_id}.{role}",
             clock=lambda: NOW,
         )
+
+
+def test_upload_stores_and_paths_must_be_bound_to_registered_project():
+    registration = make_registration()
+    binary = MemoryBinaryStore()
+    binary.repository = "wrong-assets-repo"
+    quota_store = MemoryQuotaStore()
+    admission = QuotaAdmissionService(
+        quota_store, mutation_guard=Guard(), policy=registration.quota_policy,
+    )
+    with pytest.raises(AssetUploadProjectError, match="binary store repository"):
+        AssetUploadCoordinator(
+            registration=registration,
+            allocator=AssetIdAllocator(MemoryCounterStore()),
+            quota_admission=admission,
+            binary_store=binary,
+            record_store_resolver=lambda asset_id: MemoryRecordStore(),
+            binary_path_resolver=lambda asset_id, role: f"assets/{asset_id}.{role}",
+            clock=lambda: NOW,
+        )
+
+
+def test_unregistered_binary_path_is_rejected_before_any_binary_write():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    coordinator.binary_path_resolver = lambda asset_id, role: (
+        f"unregistered/{asset_id}.bin"
+    )
+    with pytest.raises(AssetUploadProjectError, match="outside the project's registered"):
+        upload(coordinator, snapshot)
+    assert binary.objects == {}
+    assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.RELEASED
