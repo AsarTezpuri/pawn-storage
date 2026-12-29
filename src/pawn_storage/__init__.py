@@ -1,5 +1,6 @@
 """Project-agnostic storage engine core primitives."""
 
+from .github_transport import ContentsTransportError, GitHubContentsHTTPTransport, GitHubTokenProvider
 from .asset_id import AssetId
 from .allocator import AssetIdAllocationConflictError, AssetIdAllocationError, AssetIdAllocator
 from .counters import AssetIdCounterScope, AssetIdCounterState, AssetIdReservation
@@ -80,6 +81,7 @@ from .retrieval import (
 )
 
 __all__ = [
+    "GitHubContentsHTTPTransport", "GitHubTokenProvider", "ContentsTransportError",
     "QuotaAwareBinaryUploadService", "BinaryUploadReceipt", "UploadReconciliationRequiredError",
     "AssetUploadCoordinator", "AssetUploadError", "AssetUploadProjectError",
     "AssetUploadReceipt", "AssetUploadReconciliationRequiredError",
