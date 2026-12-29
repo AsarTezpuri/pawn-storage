@@ -87,6 +87,8 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Post-merge `main` CI [run #52583611452](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52583611452) passed on PR #27 merge commit (357 tests).
 - [x] PR #28 exact-head full CI [run #52585827500](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52585827500) passed (361 tests); PR #28 squash-merged as `07eb23fed9a36fa73e6ab958d8c09382171bc0b1281d05be1bcdb6b9b60f16ed`.
 - [x] Post-merge `main` CI [run #52585924123](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52585924123) passed on PR #28 merge commit (361 tests).
+- [x] PR #29 exact-head full CI [run #52586528144](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52586528144) passed (378 tests); PR #29 squash-merged as `3a588d725f9a1a8400232fd4ab9d2b36fc229b6842f99dbad7857dff14320950`.
+- [x] Post-merge `main` CI [run #52586643233](https://github.com/AsarTezpuri/pawn-storage/actions/runs/52586643233) passed on PR #29 merge commit (378 tests).
 
 ## 4. Implementation roadmap and outstanding work
 
@@ -147,7 +149,7 @@ Not confirmed as implemented end-to-end on current main:
 - [x] Trusted-host upload and lifecycle entrypoints require authenticated actors, revalidate project scope/expiry around factory construction, and bind coordinators to the exact resolved registration (PRs #25–#26).
 - [x] When a lifecycle coordinator is constructed with trusted project registration, record, envelope, binary and audit adapters must all match its exact repository owner/name/branch; cross-project adapters fail before operations (PR #28).
 - [x] Registration-store owner/repository/branch/path are now independently pinned and validated; untrusted registration storage locations fail closed (PR #27).
-- [~] Trusted-host adapter boundary is implemented; concrete provider/identity adapters and secure runtime configuration for application use remain open.
+- [~] Trusted-host adapter boundary and reusable GitHub Contents HTTP transport are implemented; concrete identity-provider proof adapter, secure runtime credential provider/configuration, deployment factory wiring, and rotation policy remain open.
 - [ ] TaleSmith integration tests against TS-assets contracts.
 - [ ] Controlled live-repository validation of upload, read-back, conditional mutation and absence proof, only after host/security boundary is ready.
 - [ ] Production initialization and operational runbook.
@@ -185,6 +187,8 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Multi-host failure-injection tests pass.
 
 ## 8. Change log
+
+- **2026-12-29:** PR #29 merged after exact-head full CI run #52586528144 passed (378 tests); post-merge `main` CI run #52586643233 also passed (378 tests). Added `GitHubContentsHTTPTransport`, a standard-library HTTPS implementation of the shared Contents transport contract. It accepts an injected runtime token provider, requests a fresh token per call, restricts URLs to safe `api.github.com` repository endpoints, rejects redirects, maps HTTP errors with provider request IDs, and never retries ambiguous writes. No production credentials or live provider operations were added. Squash merge: `3a588d725f9a1a8400232fd4ab9d2b36fc229b6842f99dbad7857dff14320950`.
 
 - **2026-12-29:** PR #28 merged after exact-head full CI run #52585827500 passed (361 tests); post-merge `main` CI run #52585924123 also passed (361 tests). LifecycleOperationCoordinator now validates that its record, operation-envelope, binary-object and audit adapters target the exact owner/repository/branch in the supplied trusted project registration. Misbound adapters fail during construction before provider side effects. Added one parameterized regression case for each adapter. Squash merge: `07eb23fed9a36fa73e6ab958d8c09382171bc0b1281d05be1bcdb6b9b60f16ed`.
 
