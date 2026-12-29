@@ -15,6 +15,7 @@ from .quota_admission import (
 )
 from .mutation_queue import ProjectMutationQueue
 from .host_auth_hmac import HMACHostActorProofVerifier, HostAssertionKeyResolver, HostAssertionReplayGuard, sign_host_actor_assertion
+from .github_assertion_replay import GitHubContentsHostAssertionReplayGuard
 from .host_auth import (
     AuthenticatedHostActor, HostActorAssertion, HostActorAuthenticationError,
     HostActorProofVerifier, TrustedHostActorAuthenticator,
@@ -102,6 +103,7 @@ __all__ = [
     "HostActorAssertion", "AuthenticatedHostActor", "HostActorAuthenticationError",
     "HostActorProofVerifier", "TrustedHostActorAuthenticator",
     "HMACHostActorProofVerifier", "HostAssertionKeyResolver", "HostAssertionReplayGuard", "sign_host_actor_assertion",
+    "GitHubContentsHostAssertionReplayGuard",
     "AssetCreatorApprovalError", "AssetDependencyCheckError", "AssetLifecycleConflictError", "AssetLifecycleCoordinator", "AssetLifecycleReceipt",
     "AssetLifecycleReconciliationRequiredError", "AssetProjectMismatchError",
     "AssetRecordNotFoundError", "InvalidAssetTransitionError", "transition_asset_record",
