@@ -106,7 +106,20 @@ def test_lifecycle_envelope_cannot_omit_or_mismatch_lifecycle_evidence():
             operation_type="lifecycle", actor_id="creator-1",
             created_at=STAMP, updated_at=STAMP,
         )
-    mismatched = replace(lifecycle_evidence(), operation_id="operation-0002")
+    original = lifecycle_evidence()
+    mismatched_operation_id = "operation-0002"
+    mismatched = replace(
+        original,
+        operation_id=mismatched_operation_id,
+        request_fingerprint=calculate_lifecycle_request_fingerprint(
+            project_id=original.project_id,
+            operation_id=mismatched_operation_id,
+            asset_id=original.asset_id,
+            transition=original.transition,
+            expected_asset_revision=original.expected_asset_revision,
+            reason=original.reason,
+        ),
+    )
     with pytest.raises(ValueError, match="identity must match"):
         replace(envelope(), operation_type="lifecycle", lifecycle_evidence=mismatched)
 
