@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+import hashlib
+import json
 import re
 
 from .asset_id import AssetId
@@ -144,6 +146,34 @@ class BulkManifestBinding:
         return cls(**value)
 
 
+def calculate_lifecycle_request_fingerprint(
+    *,
+    project_id: str,
+    operation_id: str,
+    asset_id: str,
+    transition: str,
+    expected_asset_revision: int,
+    reason: str,
+    approval: CreatorApproval | None = None,
+    bulk_manifest: "BulkManifestBinding | None" = None,
+) -> str:
+    """Hash immutable lifecycle intent, excluding mutable execution outcomes."""
+    payload = {
+        "project_id": project_id,
+        "operation_id": operation_id,
+        "asset_id": asset_id,
+        "transition": transition,
+        "expected_asset_revision": expected_asset_revision,
+        "reason": reason,
+        "approval": approval.to_dict() if approval is not None else None,
+        "bulk_manifest": bulk_manifest.to_dict() if bulk_manifest is not None else None,
+    }
+    canonical = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
 @dataclass(frozen=True, slots=True)
 class LifecycleOperationEvidence:
     project_id: str
@@ -154,6 +184,7 @@ class LifecycleOperationEvidence:
     to_status: str
     expected_asset_revision: int
     request_fingerprint: str
+    reason: str
     approval: CreatorApproval | None
     objects: tuple[LifecycleObjectEvidence, LifecycleObjectEvidence]
     bulk_manifest: BulkManifestBinding | None = None
@@ -174,6 +205,8 @@ class LifecycleOperationEvidence:
             raise ValueError("lifecycle transition and status pair do not match approved contract")
         if isinstance(self.expected_asset_revision, bool) or not isinstance(self.expected_asset_revision, int) or self.expected_asset_revision < 1:
             raise ValueError("expected_asset_revision must be positive")
+        if not isinstance(self.reason, str) or not self.reason.strip() or len(self.reason) > 1024:
+            raise ValueError("lifecycle operation reason must be non-empty and at most 1024 characters")
         if not isinstance(self.request_fingerprint, str) or not _SHA256.fullmatch(self.request_fingerprint):
             raise ValueError("request_fingerprint must be a lowercase SHA-256 digest")
         if not isinstance(self.objects, tuple) or len(self.objects) != 2 or any(
@@ -220,6 +253,14 @@ class LifecycleOperationEvidence:
                 raise ValueError("bulk manifest binding revision does not match lifecycle revision")
             if self.bulk_manifest.transition != self.transition:
                 raise ValueError("bulk manifest binding transition does not match lifecycle transition")
+        expected_fingerprint = calculate_lifecycle_request_fingerprint(
+            project_id=self.project_id, operation_id=self.operation_id,
+            asset_id=self.asset_id, transition=self.transition,
+            expected_asset_revision=self.expected_asset_revision,
+            reason=self.reason, approval=self.approval, bulk_manifest=self.bulk_manifest,
+        )
+        if self.request_fingerprint != expected_fingerprint:
+            raise ValueError("request_fingerprint does not match immutable lifecycle intent")
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -229,6 +270,7 @@ class LifecycleOperationEvidence:
             "to_status": self.to_status,
             "expected_asset_revision": self.expected_asset_revision,
             "request_fingerprint": self.request_fingerprint,
+            "reason": self.reason,
             "approval": self.approval.to_dict() if self.approval else None,
             "objects": [item.to_dict() for item in self.objects],
             "bulk_manifest": self.bulk_manifest.to_dict() if self.bulk_manifest else None,
@@ -241,7 +283,7 @@ class LifecycleOperationEvidence:
         required = {
             "schema_version", "project_id", "operation_id", "asset_id", "transition",
             "from_status", "to_status", "expected_asset_revision", "request_fingerprint",
-            "approval", "objects",
+            "reason", "approval", "objects",
         }
         optional = {"bulk_manifest"}
         if not required.issubset(value) or set(value) - required - optional:
@@ -257,6 +299,7 @@ class LifecycleOperationEvidence:
             from_status=value["from_status"], to_status=value["to_status"],
             expected_asset_revision=value["expected_asset_revision"],
             request_fingerprint=value["request_fingerprint"],
+            reason=value["reason"],
             approval=CreatorApproval.from_dict(approval) if isinstance(approval, dict) else None,
             objects=tuple(LifecycleObjectEvidence.from_dict(item) for item in objects),
             bulk_manifest=BulkManifestBinding.from_dict(bulk) if isinstance(bulk, dict) else None,
