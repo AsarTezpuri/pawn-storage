@@ -1,13 +1,64 @@
+import base64
 from datetime import datetime, timezone
 import hashlib
+from urllib.parse import unquote, urlsplit
 
 import pytest
 
 from pawn_storage.binary_store import (
-    BinaryObjectAlreadyExistsError, BinaryObjectNotFoundError, BinaryObjectRemoteError,
+    BinaryObjectNotFoundError, GitHubContentsBinaryObjectStore,
 )
 from pawn_storage.lifecycle_objects import LifecycleObjectExecutionError, LifecycleObjectExecutor
-from test_github_binary_store import make_store
+from pawn_storage.persistence import ContentsHTTPError
+
+
+def git_blob_sha(content):
+    header = f"blob {len(content)}\\0".encode()
+    return hashlib.sha1(header + content).hexdigest()
+
+
+class ScriptedGitHubTransport:
+    def __init__(self):
+        self.objects = {}
+
+    def request(self, method, url, *, json=None):
+        parts = urlsplit(url)
+        if parts.path == "/repos/codistic-pawn/TS-assets":
+            return {"full_name": "codistic-pawn/TS-assets"}
+        if "/git/blobs/" in parts.path:
+            sha = parts.path.rsplit("/", 1)[-1]
+            for content in self.objects.values():
+                if git_blob_sha(content) == sha:
+                    return {"encoding": "base64", "content": base64.b64encode(content).decode("ascii")}
+            raise ContentsHTTPError(404, request_id="blob-missing")
+        path = unquote(parts.path.split("/contents/", 1)[1])
+        if method == "GET":
+            if path not in self.objects:
+                raise ContentsHTTPError(404, request_id="gh-request-404")
+            content = self.objects[path]
+            return {"sha": git_blob_sha(content), "size": len(content)}
+        if method == "PUT":
+            if path in self.objects:
+                raise ContentsHTTPError(422)
+            self.objects[path] = base64.b64decode(json["content"])
+            return {"content": {"sha": git_blob_sha(self.objects[path])}}
+        if method == "DELETE":
+            if path not in self.objects:
+                raise ContentsHTTPError(404, request_id="gh-request-404")
+            if json["sha"] != git_blob_sha(self.objects[path]):
+                raise ContentsHTTPError(409)
+            del self.objects[path]
+            return {"commit": {"sha": "commit-deleted"}}
+        raise AssertionError(f"unexpected request: {method} {url}")
+
+
+def make_store():
+    transport = ScriptedGitHubTransport()
+    store = GitHubContentsBinaryObjectStore(
+        owner="codistic-pawn", repository="TS-assets",
+        branch="main", transport=transport,
+    )
+    return store, transport
 
 
 NOW = datetime(2026, 12, 29, tzinfo=timezone.utc)
