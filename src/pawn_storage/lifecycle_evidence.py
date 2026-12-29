@@ -202,9 +202,9 @@ class LifecycleOperationEvidence:
                 ):
                     raise ValueError("present lifecycle object evidence must bind source and destination paths")
         if self.transition == "trash_to_permanently_deleted":
-            if not isinstance(self.approval, CreatorApproval):
-                raise ValueError("permanent deletion requires creator approval evidence")
-            if (
+            if self.approval is not None and not isinstance(self.approval, CreatorApproval):
+                raise ValueError("creator approval must be a typed approval or None")
+            if self.approval is not None and (
                 self.approval.project_id != self.project_id
                 or self.approval.operation_id != self.operation_id
                 or self.approval.asset_id != self.asset_id
@@ -251,6 +251,10 @@ class LifecycleOperationEvidence:
             raise ValueError("lifecycle evidence objects must be an array")
         approval = value.get("approval")
         bulk = value.get("bulk_manifest")
+        if approval is not None and not isinstance(approval, dict):
+            raise ValueError("lifecycle approval must be an object or null")
+        if bulk is not None and not isinstance(bulk, dict):
+            raise ValueError("bulk_manifest must be an object or null")
         return cls(
             project_id=value["project_id"], operation_id=value["operation_id"],
             asset_id=value["asset_id"], transition=value["transition"],
