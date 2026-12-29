@@ -2,7 +2,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from pawn_storage.lifecycle_evidence import LifecycleObjectEvidence, LifecycleOperationEvidence
+from pawn_storage.lifecycle_evidence import (
+    LifecycleObjectEvidence, LifecycleOperationEvidence,
+    calculate_lifecycle_request_fingerprint,
+)
 from pawn_storage.operation_envelope import (
     GitHubContentsOperationEnvelopeStore, OperationEnvelope, OperationStatus,
 )
@@ -13,12 +16,19 @@ STAMP = datetime(2026, 12, 29, 10, tzinfo=timezone.utc)
 
 
 
-def lifecycle_evidence():
+def lifecycle_evidence(reason="restore from approved request"):
+    fingerprint = calculate_lifecycle_request_fingerprint(
+        project_id="talesmith", operation_id="operation-0001",
+        asset_id="ts-th.fu.mo.ni-bg-img-2912.0001",
+        transition="trash_to_active", expected_asset_revision=4,
+        reason=reason,
+    )
     return LifecycleOperationEvidence(
         project_id="talesmith", operation_id="operation-0001",
         asset_id="ts-th.fu.mo.ni-bg-img-2912.0001",
         transition="trash_to_active", from_status="trash", to_status="active",
-        expected_asset_revision=4, request_fingerprint="a" * 64, approval=None,
+        expected_asset_revision=4, request_fingerprint=fingerprint,
+        reason=reason, approval=None,
         objects=(
             LifecycleObjectEvidence(
                 role="original", result="present_verified", provider_id="github:AsarTezpuri/TS-assets@main",
@@ -54,13 +64,38 @@ def test_lifecycle_envelope_persists_typed_evidence_and_request_fingerprint():
     )
     restored = OperationEnvelope.from_json(item.to_json())
     assert restored == item
-    assert restored.lifecycle_evidence.request_fingerprint == "a" * 64
+    assert restored.lifecycle_evidence.request_fingerprint == calculate_lifecycle_request_fingerprint(
+        project_id="talesmith", operation_id="operation-0001",
+        asset_id="ts-th.fu.mo.ni-bg-img-2912.0001",
+        transition="trash_to_active", expected_asset_revision=4,
+        reason="restore from approved request",
+    )
+    assert restored.lifecycle_evidence.reason == "restore from approved request"
     updated_evidence = lifecycle_evidence()
     updated = item.with_lifecycle_evidence(
         updated_evidence, at=STAMP, evidence_reference="evidence-updated",
     )
     assert updated.revision == 2
     assert updated.lifecycle_evidence == updated_evidence
+
+
+
+def test_lifecycle_request_fingerprint_binds_reason_and_expected_revision():
+    from dataclasses import replace
+    item = lifecycle_evidence()
+    with pytest.raises(ValueError, match="request_fingerprint does not match"):
+        replace(item, reason="silently changed reason")
+    with pytest.raises(ValueError, match="request_fingerprint does not match"):
+        replace(item, expected_asset_revision=5)
+
+
+def test_lifecycle_reason_is_required_and_bounded():
+    from dataclasses import replace
+    item = lifecycle_evidence()
+    with pytest.raises(ValueError, match="reason"):
+        replace(item, reason=" ")
+    with pytest.raises(ValueError, match="reason"):
+        replace(item, reason="x" * 1025)
 
 
 def test_lifecycle_envelope_cannot_omit_or_mismatch_lifecycle_evidence():
