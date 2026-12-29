@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from .allocator import AssetIdAllocator
 from .binary_store import (
-    BinaryObjectEvidence, BinaryObjectNotFoundError, BinaryObjectRemoteError,
+    BinaryObjectAlreadyExistsError, BinaryObjectEvidence, BinaryObjectRemoteError,
 )
 from .counters import AssetIdCounterScope
 from .project import ProjectRegistration, ProjectStatus
@@ -236,6 +236,8 @@ class AssetUploadCoordinator:
 
         try:
             record_sha = record_store.create(record, message=message)
+            if not isinstance(record_sha, str) or not record_sha:
+                raise ValueError("registry create did not return a valid blob SHA")
         except Exception as write_error:
             # A lost acknowledgement is recoverable only if the exact intended
             # immutable record can be read back. Anything else stays reserved.
@@ -282,7 +284,9 @@ class AssetUploadCoordinator:
         try:
             evidence = self.binary_store.create(path, content, message=message)
             recovered = False
-        except BinaryObjectRemoteError:
+        except (BinaryObjectRemoteError, BinaryObjectAlreadyExistsError):
+            # Existing paths are never overwritten. A read-back may recover a
+            # prior accepted create, but only the exact expected bytes qualify.
             evidence = self.binary_store.inspect(path)
             recovered = True
         if evidence.path != path or evidence.size_bytes != len(content) or evidence.sha256 != expected:
