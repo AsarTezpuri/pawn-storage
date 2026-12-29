@@ -8,6 +8,7 @@ import pytest
 from pawn_storage.audit import AuditEvent, StoredAuditEvent
 from pawn_storage.binary_store import (
     BinaryObjectAbsenceEvidence, BinaryObjectEvidence, BinaryObjectNotFoundError,
+    BinaryObjectRemoteError, BinaryObjectStillPresentError,
 )
 from pawn_storage.host_auth import AuthenticatedHostActor
 from pawn_storage.dependency_graph import BlockingDependencyError
@@ -164,15 +165,15 @@ class MemoryBinaryBackend:
         if current.sha256 != expected_sha256:
             raise RuntimeError("hash mismatch")
         if path == self.fail_delete_path:
-            raise RuntimeError("simulated source deletion failure")
+            raise BinaryObjectRemoteError("simulated source deletion failure")
         del self.values[path]
         if path == self.timeout_after_delete_path:
-            raise TimeoutError("simulated provider timeout after accepting delete")
+            raise BinaryObjectRemoteError("simulated provider timeout after accepting delete")
         return current
 
     def verify_absent(self, path, *, role, verified_at=None):
         if path in self.values:
-            raise RuntimeError("object still present")
+            raise BinaryObjectStillPresentError("object still present")
         return BinaryObjectAbsenceEvidence(
             role=role, provider_id=self.provider_id, path=path,
             result="absent_verified", verification_method="fake-exact-absence",
@@ -706,36 +707,24 @@ def test_permanent_delete_replay_with_changed_approval_payload_is_rejected():
     assert len(audit.events) == 2
 
 
-def test_original_source_delete_timeout_after_provider_acceptance_blocks_replay():
+def test_original_source_delete_timeout_after_acceptance_recovers_from_exact_absence():
     service, records, backend, envelopes, audit, _ = make_service()
     backend.timeout_after_delete_path = "assets/scene.webp"
 
-    with pytest.raises(
-        LifecycleOperationReconciliationRequiredError,
-        match="binary operation did not reach verified completion",
-    ):
-        run(service)
+    result = run(service)
 
-    stored = envelopes.load("lifecycle-op-0001")
-    assert stored.envelope.status is OperationStatus.RECONCILIATION_REQUIRED
-    assert records.record.status is AssetStatus.ACTIVE
-    # Destination is verified, source deletion was accepted, but its acknowledgement was lost.
+    assert result.status is OperationStatus.AUDIT_COMMITTED
+    assert records.record.status is AssetStatus.TRASH
+    # The provider accepted deletion; the executor confirms exact source absence
+    # instead of treating the lost acknowledgement as proof of failure.
     assert backend.values["trash/original/ts-th.fu.mo.ni-bg-img-2912.0001"] == b"data"
     assert "assets/scene.webp" not in backend.values
-    assert backend.values["previews/scene.webp"] == b"prv"
-    assert len(backend.create_calls) == 1
-    assert backend.delete_calls == ["assets/scene.webp"]
-    assert not audit.events
-
-    with pytest.raises(
-        LifecycleOperationReconciliationRequiredError,
-        match="flagged for reconciliation",
-    ):
-        run(service, at=NOW + timedelta(seconds=2))
-
-    assert len(backend.create_calls) == 1
-    assert backend.delete_calls == ["assets/scene.webp"]
-    assert records.record.status is AssetStatus.ACTIVE
+    assert "previews/scene.webp" not in backend.values
+    assert backend.values["trash/preview/ts-th.fu.mo.ni-bg-img-2912.0001"] == b"prv"
+    assert len(backend.create_calls) == 2
+    assert backend.delete_calls == ["assets/scene.webp", "previews/scene.webp"]
+    assert envelopes.load("lifecycle-op-0001").envelope.status is OperationStatus.AUDIT_COMMITTED
+    assert len(audit.events) == 1
 
 
 def test_preview_source_delete_failure_preserves_partial_original_preview_evidence():
@@ -752,7 +741,7 @@ def test_preview_source_delete_failure_preserves_partial_original_preview_eviden
     evidence = stored.envelope.lifecycle_evidence
     assert stored.envelope.status is OperationStatus.RECONCILIATION_REQUIRED
     assert evidence.objects[0].role == "original"
-    assert evidence.objects[0].result == "moved_verified"
+    assert evidence.objects[0].result == "present_verified"
     assert evidence.objects[1].role == "preview"
     assert evidence.objects[1].result == "unknown"
     assert records.record.status is AssetStatus.ACTIVE
