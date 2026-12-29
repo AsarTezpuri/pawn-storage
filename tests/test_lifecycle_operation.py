@@ -9,6 +9,9 @@ from pawn_storage.binary_store import (
     BinaryObjectAbsenceEvidence, BinaryObjectEvidence, BinaryObjectNotFoundError,
 )
 from pawn_storage.host_auth import AuthenticatedHostActor
+from pawn_storage.creator_approval import (
+    CreatorApproval, CreatorApprovalDecision, RegisteredCreatorApprovalVerifier,
+)
 from pawn_storage.lifecycle_objects import LifecycleObjectExecutor
 from pawn_storage.lifecycle_operation import (
     LifecycleOperationConflictError, LifecycleOperationCoordinator,
@@ -19,7 +22,8 @@ from pawn_storage.operation_envelope import (
     OperationEnvelope, OperationStatus, StoredOperationEnvelope,
 )
 from pawn_storage.persistence import RegistrationConflictError
-from pawn_storage.project import CreatorIdentity
+from pawn_storage.project import CreatorIdentity, ProjectRegistration, ProjectStatus
+from pawn_storage.quota import QuotaPolicy
 from pawn_storage.registry import (
     AssetRecord, AssetScope, AssetStatus, DependencyReference, DuplicateMetadata,
 )
@@ -258,3 +262,78 @@ def test_actor_expiry_uses_trusted_clock_not_caller_operation_timestamp():
     assert records.record.status is AssetStatus.ACTIVE
     assert not envelopes.items
 
+
+
+def make_registration():
+    return ProjectRegistration(
+        project_id="talesmith", project_code="ts", repository_owner="AsarTezpuri",
+        repository_name="TS-assets", default_branch="main",
+        required_paths=("assets", "previews", "registry/records", "registry/indexes",
+                        "registry/state", "audit", "operations/envelopes",
+                        "operations/manifests", "operations/bulk-results"),
+        quota_policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
+        timezone="Asia/Kolkata", allowed_purpose_codes=("bg",),
+        allowed_file_type_codes=("img",), status=ProjectStatus.ACTIVE,
+        created_at=NOW, updated_at=NOW, creator_identity=IDENTITY,
+    )
+
+
+class AcceptApprovalProof:
+    def verify(self, approval):
+        return True
+
+
+def test_trash_to_active_restore_moves_original_and_preview_back():
+    service, records, backend, envelopes, audit, _ = make_service()
+    run(service)
+    restored = run(
+        service, target=AssetStatus.ACTIVE, operation_id="lifecycle-op-0002",
+        expected_asset_revision=2, reason="restore asset",
+        at=NOW + timedelta(seconds=2),
+    )
+    assert restored.status is OperationStatus.AUDIT_COMMITTED
+    assert restored.record.status is AssetStatus.ACTIVE
+    assert restored.record.repository_path == (
+        "assets/restored/original/ts-th.fu.mo.ni-bg-img-2912.0001"
+    )
+    assert restored.record.preview_path == (
+        "assets/restored/preview/ts-th.fu.mo.ni-bg-img-2912.0001"
+    )
+    assert backend.values[restored.record.repository_path] == b"data"
+    assert backend.values[restored.record.preview_path] == b"prv"
+    assert not any(path.startswith("trash/") for path in backend.values)
+    assert len(audit.events) == 2
+
+
+def test_trash_to_permanently_deleted_requires_creator_approval_and_absence():
+    service, records, backend, envelopes, audit, queue = make_service()
+    trashed = run(service)
+    assert trashed.record.status is AssetStatus.TRASH
+    permanent_operation_id = "lifecycle-op-0002"
+    approval = CreatorApproval(
+        approval_id="approval-0001", project_id="talesmith",
+        asset_id=trashed.record.asset_id, operation_id=permanent_operation_id,
+        transition="trash_to_permanently_deleted", approver_identity=IDENTITY,
+        decision=CreatorApprovalDecision.APPROVED, approved_at=NOW + timedelta(seconds=2),
+        scope="exact_asset_operation", integrity_reference="signed-approval-proof-1",
+    )
+    permanent_service = LifecycleOperationCoordinator(
+        project_id="talesmith", record_store=records, envelope_store=envelopes,
+        object_executor=LifecycleObjectExecutor(backend), audit_store=audit,
+        mutation_queue=queue, dependency_graph_loader=lambda: [records.record],
+        destination_path_resolver=lambda record, target, role: f"unused/{role}/{record.asset_id}",
+        project_registration=make_registration(),
+        approval_verifier=RegisteredCreatorApprovalVerifier(AcceptApprovalProof()),
+        clock=lambda: NOW + timedelta(seconds=3),
+    )
+    result = permanent_service.execute(
+        asset_id=trashed.record.asset_id, target=AssetStatus.PERMANENTLY_DELETED,
+        operation_id=permanent_operation_id, expected_asset_revision=2,
+        reason="creator-approved permanent removal", actor=ACTOR,
+        creator_approval=approval, at=NOW + timedelta(seconds=3),
+    )
+    assert result.status is OperationStatus.AUDIT_COMMITTED
+    assert result.record.status is AssetStatus.PERMANENTLY_DELETED
+    assert "trash/original/ts-th.fu.mo.ni-bg-img-2912.0001" not in backend.values
+    assert "trash/preview/ts-th.fu.mo.ni-bg-img-2912.0001" not in backend.values
+    assert len(audit.events) == 2
