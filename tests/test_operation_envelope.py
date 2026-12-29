@@ -18,7 +18,7 @@ def lifecycle_evidence():
         project_id="talesmith", operation_id="operation-0001",
         asset_id="ts-th.fu.mo.ni-bg-img-2912.0001",
         transition="trash_to_active", from_status="trash", to_status="active",
-        expected_asset_revision=4, request_fingerprint="a" * 64, approval=None,
+        expected_asset_revision=4, request_fingerprint="a" * 64, reason="restore asset", approval=None,
         objects=(
             LifecycleObjectEvidence(
                 role="original", result="present_verified", provider_id="github:AsarTezpuri/TS-assets@main",
