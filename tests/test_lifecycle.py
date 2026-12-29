@@ -4,6 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from pawn_storage.creator_approval import (
+    CreatorApproval, CreatorApprovalDecision, RegisteredCreatorApprovalVerifier,
+)
 from pawn_storage.dependency_graph import DependencyGraph
 from pawn_storage.lifecycle import (
     AssetDependencyCheckError,
@@ -16,12 +19,55 @@ from pawn_storage.lifecycle import (
 )
 from pawn_storage.mutation_queue import ProjectMutationQueue
 from pawn_storage.persistence import RegistrationConflictError, RegistrationRemoteError
+from pawn_storage.project import CreatorIdentity, ProjectRegistration, ProjectStatus
+from pawn_storage.quota import QuotaPolicy
 from pawn_storage.registry import (
     AssetRecord, AssetScope, AssetStatus, DependencyReference, DuplicateMetadata,
 )
 
 
 NOW = datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc)
+
+
+def make_registration():
+    return ProjectRegistration(
+        project_id="talesmith", project_code="ts", repository_owner="AsarTezpuri",
+        repository_name="TS-assets", default_branch="main",
+        required_paths=("assets", "previews", "registry/records", "registry/indexes",
+                        "registry/state", "audit", "operations/envelopes",
+                        "operations/manifests", "operations/bulk-results"),
+        quota_policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
+        timezone="Asia/Kolkata", allowed_purpose_codes=("bg",),
+        allowed_file_type_codes=("img",), status=ProjectStatus.ACTIVE,
+        created_at=NOW, updated_at=NOW,
+        creator_identity=CreatorIdentity("https://identity.example", "creator-001"),
+    )
+
+
+class AcceptingProofVerifier:
+    def verify(self, approval):
+        return True
+
+
+def make_approval(record, operation_id="lifecycle-op-0001", *, identity=None, integrity_reference="approval-proof-1"):
+    return CreatorApproval(
+        approval_id="approval-0001", project_id=record.project_id,
+        asset_id=record.asset_id, operation_id=operation_id,
+        transition="trash_to_permanently_deleted",
+        approver_identity=identity or CreatorIdentity("https://identity.example", "creator-001"),
+        decision=CreatorApprovalDecision.APPROVED, approved_at=NOW,
+        scope="exact_asset_operation", integrity_reference=integrity_reference,
+    )
+
+
+def make_verified_approval(record, operation_id="lifecycle-op-0001", *, integrity_reference="approval-proof-1"):
+    verifier = RegisteredCreatorApprovalVerifier(AcceptingProofVerifier())
+    return verifier.verify(
+        make_approval(record, operation_id, integrity_reference=integrity_reference),
+        registration=make_registration(), asset_id=record.asset_id,
+        operation_id=operation_id, transition="trash_to_permanently_deleted",
+        at=NOW + timedelta(seconds=1),
+    )
 
 
 def make_record(**changes):
@@ -101,12 +147,12 @@ def test_active_to_trash_requires_dependency_check_and_verified_paths():
     with pytest.raises(InvalidAssetTransitionError, match="dependency"):
         transition_asset_record(
             record, AssetStatus.TRASH, actor_id="creator", reason="unused",
-            transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
+            operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
             verified_repository_path="trash/asset.webp", verified_preview_path="trash/preview.webp",
         )
     trashed = transition_asset_record(
         record, AssetStatus.TRASH, actor_id="creator", reason="no longer needed",
-        transition_at=NOW + timedelta(seconds=1), evidence_reference="dependency-review-1",
+        operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="dependency-review-1",
         dependency_graph=DependencyGraph([record]), verified_repository_path="trash/asset.webp",
         verified_preview_path="trash/preview.webp",
     )
@@ -125,12 +171,12 @@ def test_trash_and_restore_require_verified_original_and_preview_paths():
     with pytest.raises(InvalidAssetTransitionError, match="preview destination"):
         transition_asset_record(
             trashed, AssetStatus.ACTIVE, actor_id="creator", reason="restore",
-            transition_at=NOW + timedelta(seconds=1), evidence_reference="restore-review",
+            operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="restore-review",
             dependency_graph=DependencyGraph([trashed]), verified_repository_path="assets/restored.webp",
         )
     restored = transition_asset_record(
         trashed, AssetStatus.ACTIVE, actor_id="creator", reason="restore",
-        transition_at=NOW + timedelta(seconds=1), evidence_reference="restore-review",
+        operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="restore-review",
         dependency_graph=DependencyGraph([trashed]), verified_repository_path="assets/restored.webp",
         verified_preview_path="previews/restored.webp",
     )
@@ -147,8 +193,8 @@ def test_permanent_delete_requires_creator_approval_and_verified_absence_of_all_
     )
     common = dict(
         actor_id="creator", reason="creator-approved cleanup",
-        transition_at=NOW + timedelta(seconds=1), evidence_reference="remote-check-42",
-        creator_approval_id="approval-17",
+        operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="remote-check-42",
+        verified_creator_approval=make_verified_approval(trashed),
     )
     with pytest.raises(InvalidAssetTransitionError, match="remote absence"):
         transition_asset_record(
@@ -184,8 +230,10 @@ def test_permanent_delete_requires_distinct_creator_and_remote_evidence():
     with pytest.raises(InvalidAssetTransitionError, match="distinct"):
         transition_asset_record(
             trashed, AssetStatus.PERMANENTLY_DELETED,
-            actor_id="creator", reason="approved", transition_at=NOW + timedelta(seconds=1),
-            evidence_reference="same-ref", creator_approval_id="same-ref",
+            actor_id="creator", reason="approved", operation_id="lifecycle-op-0001",
+            transition_at=NOW + timedelta(seconds=1),
+            evidence_reference="same-ref",
+            verified_creator_approval=make_verified_approval(trashed, integrity_reference="same-ref"),
             dependency_graph=DependencyGraph([trashed]),
             verified_absent_paths=(trashed.repository_path, trashed.preview_path),
         )
@@ -200,7 +248,7 @@ def test_coordinator_fails_closed_when_dependency_snapshot_cannot_be_loaded():
     )
     with pytest.raises(AssetDependencyCheckError, match="complete current dependency graph"):
         service.transition(
-            target=AssetStatus.TRASH, actor_id="creator", reason="archive",
+            target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
             transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
             verified_repository_path="trash/asset.webp",
             verified_preview_path="trash/preview.webp",
@@ -211,7 +259,7 @@ def test_coordinator_fails_closed_when_dependency_snapshot_cannot_be_loaded():
 def test_coordinator_serializes_and_persists_under_project_queue():
     service, store, queue = coordinator()
     result = service.transition(
-        target=AssetStatus.TRASH, actor_id="creator", reason="archive",
+        target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
         transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
         verified_repository_path="trash/asset.webp",
         verified_preview_path="trash/preview.webp",
@@ -226,7 +274,7 @@ def test_ambiguous_remote_write_is_reconciled_by_reading_committed_record():
     service, store, _ = coordinator()
     store.failure = "ambiguous"
     result = service.transition(
-        target=AssetStatus.TRASH, actor_id="creator", reason="archive",
+        target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
         transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
         verified_repository_path="trash/asset.webp",
         verified_preview_path="trash/preview.webp",
@@ -239,7 +287,7 @@ def test_sha_conflict_reloads_and_retries_without_losing_record():
     service, store, _ = coordinator()
     store.failure = "conflict"
     result = service.transition(
-        target=AssetStatus.TRASH, actor_id="creator", reason="archive",
+        target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
         transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
         verified_repository_path="trash/asset.webp",
         verified_preview_path="trash/preview.webp",
@@ -252,7 +300,7 @@ def test_foreign_project_record_is_rejected():
     service, _, _ = coordinator(make_record(project_id="other-project"))
     with pytest.raises(AssetProjectMismatchError):
         service.transition(
-            target=AssetStatus.TRASH, actor_id="creator", reason="archive",
+            target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
             transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
             verified_repository_path="trash/asset.webp",
             verified_preview_path="trash/preview.webp",
@@ -262,12 +310,12 @@ def test_foreign_project_record_is_rejected():
 def test_already_applied_transition_is_idempotent():
     trashed = make_record(
         status=AssetStatus.TRASH, repository_path="trash/asset.webp",
-        preview_path="trash/preview.webp", revision=2,
+        preview_path="trash/preview.webp", operation_id="lifecycle-op-0001", revision=2,
         updated_at=NOW + timedelta(seconds=1),
     )
     service, store, _ = coordinator(trashed)
     result = service.transition(
-        target=AssetStatus.TRASH, actor_id="creator", reason="retry",
+        target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="retry",
         transition_at=NOW + timedelta(seconds=2), evidence_reference="retry-review",
     )
     assert result.already_applied is True
@@ -279,7 +327,7 @@ def test_retry_exhaustion_and_remote_uncertainty_are_typed():
     store.failure = "conflict"
     with pytest.raises(AssetLifecycleConflictError):
         service.transition(
-            target=AssetStatus.TRASH, actor_id="creator", reason="archive",
+            target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
             transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
             verified_repository_path="trash/asset.webp",
             verified_preview_path="trash/preview.webp",
@@ -297,7 +345,7 @@ def test_retry_exhaustion_and_remote_uncertainty_are_typed():
     )
     with pytest.raises(AssetLifecycleReconciliationRequiredError):
         uncertain.transition(
-            target=AssetStatus.TRASH, actor_id="creator", reason="archive",
+            target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
             transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
             verified_repository_path="trash/asset.webp",
             verified_preview_path="trash/preview.webp",
@@ -310,7 +358,7 @@ def test_retry_exhaustion_and_remote_uncertainty_are_typed():
     )
     with pytest.raises(RegistrationRemoteError):
         unsafe.transition(
-            target=AssetStatus.TRASH, actor_id="creator", reason="archive",
+            target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
             transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
             verified_repository_path="trash/asset.webp",
             verified_preview_path="trash/preview.webp",
