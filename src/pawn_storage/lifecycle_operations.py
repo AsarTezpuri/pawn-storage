@@ -198,6 +198,15 @@ class LifecycleOperationCoordinator:
         if preview_absent:
             initial_objects += (self._intentionally_absent_preview(at),)
         initial_objects = tuple(sorted(initial_objects, key=lambda item: item.role))
+        if transition == "trash_to_permanently_deleted":
+            if creator_approval is None or creator_approval.decision.value != "approved":
+                raise LifecycleOperationAuthorizationError(
+                    "permanent deletion requires an approved creator approval bound to this operation"
+                )
+            if self.approval_verifier is None:
+                raise LifecycleOperationAuthorizationError("registered creator approval verifier is required")
+        elif creator_approval is not None:
+            raise LifecycleOperationAuthorizationError("creator approval is not valid for this transition")
         approval_for_envelope = creator_approval
         if approval_for_envelope is not None and (
             approval_for_envelope.project_id != self.project_id
@@ -206,13 +215,15 @@ class LifecycleOperationCoordinator:
             or approval_for_envelope.transition != transition
         ):
             # Keep the prepared envelope valid; the mismatch itself is recorded as a rejected check below.
-            approval_for_envelope = None
+            raise LifecycleOperationAuthorizationError(
+                "creator approval must be bound to the exact project, asset, operation, and transition"
+            )
 
         initial_evidence = LifecycleOperationEvidence(
             project_id=self.project_id, operation_id=operation_id, asset_id=asset_id,
             transition=transition, from_status=record.status.value, to_status=target.value,
             expected_asset_revision=expected_revision,
-            request_fingerprint="0" * 64, approval=approval_for_envelope,
+            request_fingerprint="0" * 64, reason=reason, approval=approval_for_envelope,
             objects=initial_objects,
         )
         fingerprint = self._request_fingerprint(
