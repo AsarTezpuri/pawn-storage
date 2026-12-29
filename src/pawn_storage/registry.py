@@ -116,6 +116,7 @@ class AssetRecord:
     revision: int = 1
     preview_path: str | None = None
     preview_size_bytes: int | None = None
+    preview_sha256: str | None = None
     original_created_at: datetime | None = None
     duplicate: DuplicateMetadata = DuplicateMetadata()
     dependencies: tuple[DependencyReference, ...] = ()
@@ -178,13 +179,19 @@ class AssetRecord:
             raise ValueError("revision must be a positive integer")
         _safe_repository_path("repository_path", self.repository_path, required=True)
         _safe_repository_path("preview_path", self.preview_path, required=False)
-        if self.preview_path is None and self.preview_size_bytes is not None:
-            raise ValueError("preview_size_bytes must be None when preview_path is absent")
-        if self.preview_path is not None and (
-            isinstance(self.preview_size_bytes, bool) or not isinstance(self.preview_size_bytes, int)
-            or self.preview_size_bytes < 0
+        if self.preview_path is None and (
+            self.preview_size_bytes is not None or self.preview_sha256 is not None
         ):
-            raise ValueError("preview_size_bytes must be a non-negative integer when preview_path is present")
+            raise ValueError("preview size and SHA-256 must be None when preview_path is absent")
+        if self.preview_path is not None:
+            if (
+                isinstance(self.preview_size_bytes, bool) or not isinstance(self.preview_size_bytes, int)
+                or self.preview_size_bytes < 0
+            ):
+                raise ValueError("preview_size_bytes must be a non-negative integer when preview_path is present")
+            if not isinstance(self.preview_sha256, str) or not _SHA256_PATTERN.fullmatch(self.preview_sha256):
+                raise ValueError("preview_sha256 must be a 64-character SHA-256 digest when preview_path is present")
+            object.__setattr__(self, "preview_sha256", self.preview_sha256.lower())
         if not isinstance(self.duplicate, DuplicateMetadata):
             raise ValueError("duplicate must be DuplicateMetadata")
         if not isinstance(self.dependencies, tuple) or any(
@@ -217,6 +224,7 @@ class AssetRecord:
             "repository_path": self.repository_path,
             "preview_path": self.preview_path,
             "preview_size_bytes": self.preview_size_bytes,
+            "preview_sha256": self.preview_sha256,
             "status": self.status.value,
             "duplicate": {
                 "exact_group_id": self.duplicate.exact_group_id,
@@ -245,7 +253,7 @@ class AssetRecord:
             "schema_version", "asset_id", "project_id", "scope", "purpose_code",
             "file_type_code", "original_filename", "stored_filename", "mime_type",
             "extension", "size_bytes", "sha256", "uploaded_at", "upload_date_local",
-            "original_created_at", "repository_path", "preview_path", "preview_size_bytes", "status",
+            "original_created_at", "repository_path", "preview_path", "preview_size_bytes", "preview_sha256", "status",
             "duplicate", "dependencies", "operation_id", "created_at", "updated_at",
             "revision",
         }
@@ -292,6 +300,7 @@ class AssetRecord:
                 revision=value["revision"],
                 preview_path=value["preview_path"],
                 preview_size_bytes=value["preview_size_bytes"],
+                preview_sha256=value["preview_sha256"],
                 original_created_at=(
                     datetime.fromisoformat(value["original_created_at"])
                     if value["original_created_at"] is not None else None

@@ -32,6 +32,7 @@ def make_record(**changes):
         repository_path="assets/2026/12/29/ts-th.fu.mo.ni-bg-img-2912.0001.webp",
         preview_path="previews/2026/12/29/ts-th.fu.mo.ni-bg-img-2912.0001.webp",
         preview_size_bytes=128000,
+        preview_sha256="c" * 64,
         status=AssetStatus.ACTIVE,
         operation_id="operation-001",
         created_at=NOW,
@@ -200,11 +201,14 @@ def test_rejects_non_asset_scope_object():
 def test_preview_size_is_required_exactly_when_preview_path_exists():
     from dataclasses import replace
 
-    record = make_record(preview_path=None, preview_size_bytes=None)
-    with pytest.raises(ValueError, match="preview_size_bytes must be None"):
+    record = make_record(preview_path=None, preview_size_bytes=None, preview_sha256=None)
+    with pytest.raises(ValueError, match="preview size and SHA-256 must be None"):
         replace(record, preview_size_bytes=1)
     with pytest.raises(ValueError, match="preview_size_bytes must be a non-negative"):
-        replace(record, preview_path="previews/asset.webp", preview_size_bytes=None)
-    preview = replace(record, preview_path="previews/asset.webp", preview_size_bytes=7)
+        replace(record, preview_path="previews/asset.webp", preview_size_bytes=None, preview_sha256="c" * 64)
+    with pytest.raises(ValueError, match="preview_sha256 must be a 64-character"):
+        replace(record, preview_path="previews/asset.webp", preview_size_bytes=7, preview_sha256=None)
+    preview = replace(record, preview_path="previews/asset.webp", preview_size_bytes=7, preview_sha256="d" * 64)
     assert preview.to_dict()["preview_size_bytes"] == 7
+    assert preview.to_dict()["preview_sha256"] == "d" * 64
     assert AssetRecord.from_json(preview.to_json()) == preview
