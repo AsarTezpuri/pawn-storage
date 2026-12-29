@@ -61,6 +61,17 @@ def make_approval(record, operation_id="lifecycle-op-0001", *, identity=None, in
     )
 
 
+def absence_evidence(role, path):
+    from pawn_storage.binary_store import BinaryObjectAbsenceEvidence
+    return BinaryObjectAbsenceEvidence(
+        role=role, provider_id="github:AsarTezpuri/TS-assets@main", path=path,
+        result="absent_verified",
+        verification_method="authenticated_repository_access_then_exact_contents_lookup",
+        verified_at=NOW + timedelta(seconds=1),
+        provider_response_reference=f"gh-request-{role}-404",
+    )
+
+
 def make_verified_approval(record, operation_id="lifecycle-op-0001", *, integrity_reference="approval-proof-1"):
     verifier = RegisteredCreatorApprovalVerifier(AcceptingProofVerifier())
     return verifier.verify(
@@ -240,7 +251,10 @@ def test_permanent_delete_requires_distinct_creator_and_remote_evidence():
             evidence_reference="same-ref",
             verified_creator_approval=make_verified_approval(trashed, integrity_reference="same-ref"),
             dependency_graph=DependencyGraph([trashed]),
-            verified_absent_paths=(trashed.repository_path, trashed.preview_path),
+            verified_absence_evidence=(
+                absence_evidence("original", trashed.repository_path),
+                absence_evidence("preview", trashed.preview_path),
+            ),
         )
 
 
@@ -257,7 +271,10 @@ def test_coordinator_requires_exact_registered_creator_approval_for_permanent_de
             target=AssetStatus.PERMANENTLY_DELETED, operation_id="lifecycle-op-0001",
             actor_id="host", reason="cleanup", transition_at=NOW + timedelta(seconds=1),
             evidence_reference="remote-proof-1",
-            verified_absent_paths=(trashed.repository_path, trashed.preview_path),
+            verified_absence_evidence=(
+            absence_evidence("original", trashed.repository_path),
+            absence_evidence("preview", trashed.preview_path),
+        ),
         )
     wrong_creator = make_approval(
         trashed, identity=CreatorIdentity("https://identity.example", "not-the-creator")
