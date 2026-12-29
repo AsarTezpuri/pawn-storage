@@ -24,6 +24,10 @@ class HostActorAssertion:
     expires_at: datetime
     authentication_method: str
     proof_reference: str
+    host_issuer: str = ""
+    audience: str = ""
+    key_id: str = ""
+    proof_signature: str = ""
 
     def __post_init__(self) -> None:
         if not isinstance(self.assertion_id, str) or not self.assertion_id.strip():
@@ -46,6 +50,9 @@ class HostActorAssertion:
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} must be a non-empty string")
+        for name in ("host_issuer", "audience", "key_id", "proof_signature"):
+            if not isinstance(getattr(self, name), str):
+                raise ValueError(f"{name} must be a string")
 
 
 @dataclass(frozen=True, slots=True)
