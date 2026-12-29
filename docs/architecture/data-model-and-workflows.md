@@ -241,3 +241,6 @@ The dashboard's measured usage display is read-only derived data. Owner actions 
 - Dependency-protected Trash/permanent deletion.
 - Bulk date filtering across year boundaries and timezone boundaries.
 - Rate-limit handling and bounded retry behavior.
+
+
+Every stored preview has both a byte length and SHA-256 digest in the authoritative AssetRecord. A preview path without its size or digest is invalid; when no preview exists, both metadata fields must be null. Lifecycle move/restore verification compares the remote preview against these registered values just as it compares the original binary.
