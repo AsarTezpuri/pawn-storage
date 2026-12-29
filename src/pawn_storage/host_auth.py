@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Protocol
 
 from .project import CreatorIdentity
 
@@ -84,12 +85,12 @@ class AuthenticatedHostActor:
             raise HostActorAuthenticationError("authenticated actor context is not currently valid")
 
 
-class HostActorProofVerifier:
-    """Protocol-like base contract implemented by the trusted host adapter."""
+class HostActorProofVerifier(Protocol):
+    """Trusted host adapter contract for authenticating host-issued assertions."""
 
     def verify(self, assertion: HostActorAssertion) -> bool:
         """Return True only when the host-issued assertion proof is authentic."""
-        raise NotImplementedError
+        ...
 
 
 class TrustedHostActorAuthenticator:
