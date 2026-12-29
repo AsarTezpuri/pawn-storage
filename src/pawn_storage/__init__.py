@@ -41,7 +41,7 @@ from .upload_orchestration import (
 from .binary_store import (
     BinaryObjectAlreadyExistsError, BinaryObjectConflictError,
     BinaryObjectEvidence, BinaryObjectIntegrityError, BinaryObjectNotFoundError,
-    BinaryObjectPermissionError, BinaryObjectRateLimitError, BinaryObjectRemoteError,
+    BinaryObjectPermissionError, BinaryObjectRateLimitError, BinaryObjectRemoteError, BinaryObjectStillPresentError,
     GitHubContentsBinaryObjectStore,
 )
 from .persistence import (
@@ -55,7 +55,7 @@ __all__ = [
     "GitHubContentsBinaryObjectStore", "BinaryObjectEvidence",
     "BinaryObjectAlreadyExistsError", "BinaryObjectConflictError",
     "BinaryObjectIntegrityError", "BinaryObjectNotFoundError",
-    "BinaryObjectPermissionError", "BinaryObjectRateLimitError", "BinaryObjectRemoteError",
+    "BinaryObjectPermissionError", "BinaryObjectRateLimitError", "BinaryObjectRemoteError", "BinaryObjectStillPresentError",
     "AssetId", "AssetIdAllocationConflictError", "AssetIdAllocationError", "AssetIdAllocator",
     "AssetIdCounterScope", "AssetIdCounterState", "AssetIdReservation",
     "GitHubContentsAssetIdCounterStore", "StoredAssetIdCounterState", "counter_state_path",
