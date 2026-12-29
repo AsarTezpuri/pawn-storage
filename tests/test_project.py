@@ -16,7 +16,7 @@ def make_registration(**changes):
         repository_owner="codistic-pawn",
         repository_name="TS-assets",
         default_branch="main",
-        required_paths=("assets", "previews", "registry/records", "registry/state", "audit"),
+        required_paths=("assets", "previews", "registry/records", "registry/indexes", "registry/state", "audit", "operations/envelopes", "operations/manifests", "operations/bulk-results"),
         quota_policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
         timezone="Asia/Kolkata",
         allowed_purpose_codes=("bg", "ch", "ob", "pr", "tx", "ef", "ic", "un"),
