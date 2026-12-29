@@ -169,7 +169,8 @@ def test_invalid_asset_id_is_rejected_before_record_store_resolution():
 
 
 def test_missing_registry_record_is_reported_without_binary_access():
-    service, backend, _ = make_service(record=None)
+    service, backend, _ = make_service()
+    service.record_store_resolver = lambda asset_id: MemoryRecordStore(None)
 
     with pytest.raises(AssetRecordNotFoundError, match="record does not exist"):
         service.retrieve(ASSET_ID)
