@@ -192,6 +192,12 @@ class LifecycleOperationCoordinator:
             raise LifecycleOperationAuthorizationError("creator_approval must be a structured CreatorApproval")
 
         existing = self.operation_store.load(operation_id)
+        if existing is not None and existing.envelope.lifecycle_evidence is not None:
+            stored_approval = existing.envelope.lifecycle_evidence.approval
+            if creator_approval is not None and stored_approval is not None and creator_approval != stored_approval:
+                raise LifecycleOperationConflictError("operation ID is already bound to different creator approval evidence")
+            if creator_approval is None:
+                creator_approval = stored_approval
         if record.status is target and record.operation_id == operation_id:
             if existing is None or existing.envelope.lifecycle_evidence is None:
                 raise LifecycleOperationReconciliationRequiredError(
@@ -327,11 +333,23 @@ class LifecycleOperationCoordinator:
                 "remote_started operation cannot be replayed blindly; inspect and reconcile remote state"
             )
 
-        verified_approval = self._verify_preconditions(
-            record=record, transition=transition, operation_id=operation_id,
-            creator_approval=creator_approval, envelope=envelope,
-            stored_operation=stored_operation, at=at,
-        )
+        try:
+            verified_approval = self._verify_preconditions(
+                record=record, transition=transition, operation_id=operation_id,
+                creator_approval=creator_approval, envelope=envelope,
+                stored_operation=stored_operation, at=at,
+            )
+        except Exception as exc:
+            if envelope.status is OperationStatus.REMOTE_VERIFIED:
+                latest = self.operation_store.load(operation_id) or stored_operation
+                flagged = latest.envelope.require_reconciliation(
+                    at=at, evidence_reference=f"precommit-reconciliation:{operation_id}"
+                )
+                self._save_operation(latest, flagged)
+                raise LifecycleOperationReconciliationRequiredError(
+                    "pre-commit policy changed after remote verification; reconciliation is required"
+                ) from exc
+            raise
         stored_operation = self.operation_store.load(operation_id) or stored_operation
         envelope = stored_operation.envelope
         evidence = envelope.lifecycle_evidence
