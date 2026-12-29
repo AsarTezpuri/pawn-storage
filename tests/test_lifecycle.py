@@ -4,7 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from pawn_storage.dependency_graph import DependencyGraph
 from pawn_storage.lifecycle import (
+    AssetDependencyCheckError,
     AssetLifecycleConflictError,
     AssetLifecycleCoordinator,
     AssetLifecycleReconciliationRequiredError,
@@ -46,7 +48,7 @@ def make_record(**changes):
         updated_at=NOW,
         revision=1,
         duplicate=DuplicateMetadata(),
-        dependencies=(DependencyReference("scene", "scene-1"),),
+        dependencies=(DependencyReference("informational", "scene-1"),),
     )
     values.update(changes)
     return AssetRecord(**values)
@@ -87,7 +89,9 @@ def coordinator(record=None, *, project_id="talesmith", max_attempts=3):
     store = MemoryStore(record or make_record())
     queue = ProjectMutationQueue()
     service = AssetLifecycleCoordinator(
-        store, project_id=project_id, mutation_queue=queue, max_attempts=max_attempts
+        store, project_id=project_id, mutation_queue=queue,
+        dependency_graph_loader=lambda: [store.record] if store.record is not None else [],
+        max_attempts=max_attempts,
     )
     return service, store, queue
 
@@ -103,7 +107,7 @@ def test_active_to_trash_requires_dependency_check_and_verified_paths():
     trashed = transition_asset_record(
         record, AssetStatus.TRASH, actor_id="creator", reason="no longer needed",
         transition_at=NOW + timedelta(seconds=1), evidence_reference="dependency-review-1",
-        dependency_check_passed=True, verified_repository_path="trash/asset.webp",
+        dependency_graph=DependencyGraph([record]), verified_repository_path="trash/asset.webp",
         verified_preview_path="trash/preview.webp",
     )
     assert trashed.status is AssetStatus.TRASH
@@ -122,12 +126,12 @@ def test_trash_and_restore_require_verified_original_and_preview_paths():
         transition_asset_record(
             trashed, AssetStatus.ACTIVE, actor_id="creator", reason="restore",
             transition_at=NOW + timedelta(seconds=1), evidence_reference="restore-review",
-            verified_repository_path="assets/restored.webp",
+            dependency_graph=DependencyGraph([trashed]), verified_repository_path="assets/restored.webp",
         )
     restored = transition_asset_record(
         trashed, AssetStatus.ACTIVE, actor_id="creator", reason="restore",
         transition_at=NOW + timedelta(seconds=1), evidence_reference="restore-review",
-        verified_repository_path="assets/restored.webp",
+        dependency_graph=DependencyGraph([trashed]), verified_repository_path="assets/restored.webp",
         verified_preview_path="previews/restored.webp",
     )
     assert restored.status is AssetStatus.ACTIVE
@@ -149,11 +153,11 @@ def test_permanent_delete_requires_creator_approval_and_verified_absence_of_all_
     with pytest.raises(InvalidAssetTransitionError, match="remote absence"):
         transition_asset_record(
             trashed, AssetStatus.PERMANENTLY_DELETED,
-            verified_absent_paths=("trash/asset.webp",), **common,
+            dependency_graph=DependencyGraph([trashed]), verified_absent_paths=("trash/asset.webp",), **common,
         )
     deleted = transition_asset_record(
         trashed, AssetStatus.PERMANENTLY_DELETED,
-        verified_absent_paths=("trash/asset.webp", "trash/preview.webp"), **common,
+        dependency_graph=DependencyGraph([trashed]), verified_absent_paths=("trash/asset.webp", "trash/preview.webp"), **common,
     )
     assert deleted.status is AssetStatus.PERMANENTLY_DELETED
     assert deleted.asset_id == trashed.asset_id
@@ -182,6 +186,7 @@ def test_permanent_delete_requires_distinct_creator_and_remote_evidence():
             trashed, AssetStatus.PERMANENTLY_DELETED,
             actor_id="creator", reason="approved", transition_at=NOW + timedelta(seconds=1),
             evidence_reference="same-ref", creator_approval_id="same-ref",
+            dependency_graph=DependencyGraph([trashed]),
             verified_absent_paths=(trashed.repository_path, trashed.preview_path),
         )
 
@@ -191,7 +196,7 @@ def test_coordinator_serializes_and_persists_under_project_queue():
     result = service.transition(
         target=AssetStatus.TRASH, actor_id="creator", reason="archive",
         transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-        dependency_check_passed=True, verified_repository_path="trash/asset.webp",
+        verified_repository_path="trash/asset.webp",
         verified_preview_path="trash/preview.webp",
     )
     assert result.previous_record.status is AssetStatus.ACTIVE
@@ -232,7 +237,7 @@ def test_foreign_project_record_is_rejected():
         service.transition(
             target=AssetStatus.TRASH, actor_id="creator", reason="archive",
             transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-            dependency_check_passed=True, verified_repository_path="trash/asset.webp",
+            verified_repository_path="trash/asset.webp",
             verified_preview_path="trash/preview.webp",
         )
 
