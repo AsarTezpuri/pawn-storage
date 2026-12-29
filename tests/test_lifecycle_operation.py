@@ -87,6 +87,7 @@ class MemoryRecordStore:
             raise RegistrationConflictError("stale registry SHA")
         if self.fail_remote_before_update_once:
             self.fail_remote_before_update_once = False
+            self.fail_load_once = True
             raise RegistrationRemoteError("simulated lost/ambiguous registry write response")
         self.record = record
         self.sha = "record-sha-2"
@@ -585,7 +586,6 @@ def test_registry_remote_acknowledgement_loss_is_resolved_by_exact_readback():
 def test_registry_remote_write_and_readback_uncertainty_requires_reconciliation():
     service, records, backend, envelopes, audit, _ = make_service()
     records.fail_remote_before_update_once = True
-    records.fail_load_once = True
 
     with pytest.raises(
         LifecycleOperationReconciliationRequiredError,
