@@ -56,7 +56,7 @@ class CreatorApproval:
         try:
             AssetId.parse(self.asset_id)
         except (TypeError, ValueError) as exc:
-            raise ValueError("approval asset_id must be a canonical TS-assets Asset ID") from exc
+            raise ValueError("approval asset_id must be a canonical Asset ID") from exc
         if not isinstance(self.operation_id, str) or not _SAFE_ID.fullmatch(self.operation_id):
             raise ValueError("approval operation_id must be an 8-128 character safe identifier")
         if self.transition != "trash_to_permanently_deleted":
