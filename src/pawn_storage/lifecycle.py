@@ -7,6 +7,7 @@ from datetime import datetime
 import re
 from typing import Callable, Iterable, Protocol
 
+from .binary_store import BinaryObjectAbsenceEvidence
 from .creator_approval import (
     CreatorApproval, CreatorApprovalError, RegisteredCreatorApprovalVerifier,
     VerifiedCreatorApproval,
@@ -85,7 +86,7 @@ def transition_asset_record(
     verified_repository_path: str | None = None,
     verified_preview_path: str | None = None,
     verified_creator_approval: VerifiedCreatorApproval | None = None,
-    verified_absent_paths: tuple[str, ...] = (),
+    verified_absence_evidence: tuple[BinaryObjectAbsenceEvidence, ...] = (),
 ) -> AssetRecord:
     """Return a validated next record; never performs remote file operations."""
     if not isinstance(record, AssetRecord):
@@ -257,7 +258,7 @@ class AssetLifecycleCoordinator:
         verified_repository_path: str | None = None,
         verified_preview_path: str | None = None,
         creator_approval: CreatorApproval | None = None,
-        verified_absent_paths: tuple[str, ...] = (),
+        verified_absence_evidence: tuple[BinaryObjectAbsenceEvidence, ...] = (),
     ) -> AssetLifecycleReceipt:
         if not isinstance(operation_id, str) or not _SAFE_OPERATION_ID.fullmatch(operation_id):
             raise ValueError("operation_id must be an 8-128 character safe identifier")
@@ -310,7 +311,7 @@ class AssetLifecycleCoordinator:
                     verified_creator_approval=verified_creator_approval,
                     verified_repository_path=verified_repository_path,
                     verified_preview_path=verified_preview_path,
-                    verified_absent_paths=verified_absent_paths,
+                    verified_absence_evidence=verified_absence_evidence,
                 )
                 try:
                     self.store.update(
