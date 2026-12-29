@@ -71,7 +71,8 @@ class AssetUploadCoordinator:
 
     The caller injects a trusted, already-loaded ProjectRegistration and path
     resolvers. The registration must come from the trusted host's authoritative
-    registration store, never from an untrusted upload request.
+    registration store, never from an untrusted upload request. Repository
+    bindings and required path roots are checked before any binary side effect.
     """
 
     def __init__(
