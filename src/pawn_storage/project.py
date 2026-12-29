@@ -30,6 +30,20 @@ class ProjectStatus(str, Enum):
     ARCHIVED = "archived"
 
 
+@dataclass(frozen=True, slots=True)
+class CreatorIdentity:
+    """Stable identity of the project creator in a trusted identity issuer."""
+
+    issuer: str
+    subject: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.issuer, str) or not self.issuer.strip():
+            raise ValueError("creator identity issuer must be a non-empty string")
+        if not isinstance(self.subject, str) or not self.subject.strip():
+            raise ValueError("creator identity subject must be a non-empty string")
+
+
 def _aware_datetime(name: str, value: datetime) -> None:
     if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{name} must be a timezone-aware datetime")
@@ -74,6 +88,7 @@ class ProjectRegistration:
     status: ProjectStatus
     created_at: datetime
     updated_at: datetime
+    creator_identity: CreatorIdentity | None = None
     schema_version: int = _SCHEMA_VERSION
 
     def __post_init__(self) -> None:
@@ -130,10 +145,12 @@ class ProjectRegistration:
         _aware_datetime("updated_at", self.updated_at)
         if self.updated_at < self.created_at:
             raise ValueError("updated_at cannot be earlier than created_at")
+        if self.creator_identity is not None and not isinstance(self.creator_identity, CreatorIdentity):
+            raise ValueError("creator_identity must be CreatorIdentity or None")
 
     def to_dict(self) -> dict[str, object]:
         """Return a JSON-compatible mapping with stable field names."""
-        return {
+        value: dict[str, object] = {
             "schema_version": self.schema_version,
             "project_id": self.project_id,
             "project_code": self.project_code,
@@ -152,6 +169,12 @@ class ProjectRegistration:
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
         }
+        if self.creator_identity is not None:
+            value["creator_identity"] = {
+                "issuer": self.creator_identity.issuer,
+                "subject": self.creator_identity.subject,
+            }
+        return value
 
     def to_json(self) -> str:
         """Serialize deterministically as compact, sorted-key JSON."""
@@ -168,8 +191,9 @@ class ProjectRegistration:
         }
         if not isinstance(value, dict):
             raise ValueError("project registration must be a JSON object")
-        if set(value) != expected:
-            missing, extra = expected - set(value), set(value) - expected
+        optional = {"creator_identity"}
+        if not expected.issubset(value) or set(value) - expected - optional:
+            missing, extra = expected - set(value), set(value) - expected - optional
             raise ValueError(
                 f"project registration fields mismatch; missing={sorted(missing)}, extra={sorted(extra)}"
             )
@@ -213,6 +237,10 @@ class ProjectRegistration:
                 status=ProjectStatus(value["status"]),
                 created_at=datetime.fromisoformat(value["created_at"]),
                 updated_at=datetime.fromisoformat(value["updated_at"]),
+                creator_identity=(
+                    CreatorIdentity(**value["creator_identity"])
+                    if value.get("creator_identity") is not None else None
+                ),
                 schema_version=version,
             )
         except (KeyError, TypeError, ValueError) as exc:
