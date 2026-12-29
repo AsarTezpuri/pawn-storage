@@ -211,14 +211,21 @@ def test_permanent_delete_requires_creator_approval_and_verified_absence_of_all_
         operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="remote-check-42",
         verified_creator_approval=make_verified_approval(trashed),
     )
-    with pytest.raises(InvalidAssetTransitionError, match="remote absence"):
+    with pytest.raises(InvalidAssetTransitionError, match="exactly one absence proof"):
         transition_asset_record(
             trashed, AssetStatus.PERMANENTLY_DELETED,
-            dependency_graph=DependencyGraph([trashed]), verified_absent_paths=("trash/asset.webp",), **common,
+            dependency_graph=DependencyGraph([trashed]),
+            verified_absence_evidence=(absence_evidence("original", "trash/asset.webp"),),
+            **common,
         )
     deleted = transition_asset_record(
         trashed, AssetStatus.PERMANENTLY_DELETED,
-        dependency_graph=DependencyGraph([trashed]), verified_absent_paths=("trash/asset.webp", "trash/preview.webp"), **common,
+        dependency_graph=DependencyGraph([trashed]),
+        verified_absence_evidence=(
+            absence_evidence("original", "trash/asset.webp"),
+            absence_evidence("preview", "trash/preview.webp"),
+        ),
+        **common,
     )
     assert deleted.status is AssetStatus.PERMANENTLY_DELETED
     assert deleted.asset_id == trashed.asset_id
@@ -272,9 +279,9 @@ def test_coordinator_requires_exact_registered_creator_approval_for_permanent_de
             actor_id="host", reason="cleanup", transition_at=NOW + timedelta(seconds=1),
             evidence_reference="remote-proof-1",
             verified_absence_evidence=(
-            absence_evidence("original", trashed.repository_path),
-            absence_evidence("preview", trashed.preview_path),
-        ),
+                absence_evidence("original", trashed.repository_path),
+                absence_evidence("preview", trashed.preview_path),
+            ),
         )
     wrong_creator = make_approval(
         trashed, identity=CreatorIdentity("https://identity.example", "not-the-creator")
@@ -284,14 +291,20 @@ def test_coordinator_requires_exact_registered_creator_approval_for_permanent_de
             target=AssetStatus.PERMANENTLY_DELETED, operation_id="lifecycle-op-0001",
             actor_id="host", reason="cleanup", transition_at=NOW + timedelta(seconds=1),
             evidence_reference="remote-proof-1", creator_approval=wrong_creator,
-            verified_absent_paths=(trashed.repository_path, trashed.preview_path),
+            verified_absence_evidence=(
+                absence_evidence("original", trashed.repository_path),
+                absence_evidence("preview", trashed.preview_path),
+            ),
         )
     approval = make_approval(trashed)
     result = service.transition(
         target=AssetStatus.PERMANENTLY_DELETED, operation_id="lifecycle-op-0001",
         actor_id="host", reason="cleanup", transition_at=NOW + timedelta(seconds=1),
         evidence_reference="remote-proof-1", creator_approval=approval,
-        verified_absent_paths=(trashed.repository_path, trashed.preview_path),
+        verified_absence_evidence=(
+            absence_evidence("original", trashed.repository_path),
+            absence_evidence("preview", trashed.preview_path),
+        ),
     )
     assert result.current_record.status is AssetStatus.PERMANENTLY_DELETED
     assert result.current_record.operation_id == "lifecycle-op-0001"
