@@ -6,7 +6,8 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 from pawn_storage.binary_store import (
-    BinaryObjectNotFoundError, GitHubContentsBinaryObjectStore,
+    BinaryObjectNotFoundError, BinaryObjectStillPresentError,
+    GitHubContentsBinaryObjectStore,
 )
 from pawn_storage.lifecycle_objects import LifecycleObjectExecutionError, LifecycleObjectExecutor
 from pawn_storage.persistence import ContentsHTTPError
@@ -21,6 +22,8 @@ class ScriptedGitHubTransport:
     def __init__(self):
         self.objects = {}
         self.fail_after_put_once = False
+        self.fail_after_delete_once = False
+        self.fail_before_delete_once = False
 
     def request(self, method, url, *, json=None):
         parts = urlsplit(url)
@@ -51,7 +54,13 @@ class ScriptedGitHubTransport:
                 raise ContentsHTTPError(404, request_id="gh-request-404")
             if json["sha"] != git_blob_sha(self.objects[path]):
                 raise ContentsHTTPError(409)
+            if self.fail_before_delete_once:
+                self.fail_before_delete_once = False
+                raise TimeoutError("simulated lost delete request before provider commit")
             del self.objects[path]
+            if self.fail_after_delete_once:
+                self.fail_after_delete_once = False
+                raise TimeoutError("simulated lost delete acknowledgement after provider commit")
             return {"commit": {"sha": "commit-deleted"}}
         raise AssertionError(f"unexpected request: {method} {url}")
 
@@ -157,6 +166,45 @@ def test_move_rejects_when_source_and_destination_are_both_missing():
             expected_size=10, expected_sha256="a" * 64,
             operation_id="lifecycle-op-0001", at=NOW,
         )
+
+
+def test_delete_recovers_acknowledgement_loss_from_exact_absence_proof():
+    store, transport = make_store()
+    payload = b"delete-ack-loss-after-commit"
+    digest = hashlib.sha256(payload).hexdigest()
+    path = "assets/delete-after-commit.webp"
+    store.create(path, payload, message="upload")
+    transport.fail_after_delete_once = True
+    executor = LifecycleObjectExecutor(store)
+
+    evidence, absence = executor.delete(
+        role="original", path=path, expected_size=len(payload),
+        expected_sha256=digest, operation_id="lifecycle-op-0001", at=NOW,
+    )
+
+    assert evidence.result == "absent_verified"
+    assert absence.result == "absent_verified"
+    assert absence.path == path
+    with pytest.raises(BinaryObjectNotFoundError):
+        store.inspect(path)
+
+
+def test_delete_acknowledgement_loss_before_commit_fails_closed_when_object_remains():
+    store, transport = make_store()
+    payload = b"delete-not-committed"
+    digest = hashlib.sha256(payload).hexdigest()
+    path = "assets/delete-before-commit.webp"
+    store.create(path, payload, message="upload")
+    transport.fail_before_delete_once = True
+    executor = LifecycleObjectExecutor(store)
+
+    with pytest.raises(BinaryObjectStillPresentError):
+        executor.delete(
+            role="original", path=path, expected_size=len(payload),
+            expected_sha256=digest, operation_id="lifecycle-op-0001", at=NOW,
+        )
+
+    assert store.read(path) == payload
 
 
 def test_delete_returns_typed_role_bound_absence_proof():
