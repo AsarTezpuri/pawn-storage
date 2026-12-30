@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -126,6 +127,31 @@ class QuotaAdmissionService:
         self, operation_id: str, requested_bytes: int, *,
         snapshot: MeasuredUsageSnapshot | None, now: datetime,
     ) -> QuotaAdmissionResult:
+        """Reserve quota while acquiring the configured project mutation guard."""
+        return self._admit(
+            operation_id, requested_bytes, snapshot=snapshot, now=now,
+            guard_held=False,
+        )
+
+    def admit_under_guard(
+        self, operation_id: str, requested_bytes: int, *,
+        snapshot: MeasuredUsageSnapshot | None, now: datetime,
+    ) -> QuotaAdmissionResult:
+        """Reserve quota when the caller already holds this service's project guard.
+
+        Intended for a larger mutation workflow such as an end-to-end upload.
+        The caller must hold the exact configured guard for the full operation.
+        """
+        return self._admit(
+            operation_id, requested_bytes, snapshot=snapshot, now=now,
+            guard_held=True,
+        )
+
+    def _admit(
+        self, operation_id: str, requested_bytes: int, *,
+        snapshot: MeasuredUsageSnapshot | None, now: datetime,
+        guard_held: bool,
+    ) -> QuotaAdmissionResult:
         if not isinstance(operation_id, str) or not operation_id.strip():
             raise ValueError("operation_id must be a non-empty string")
         if isinstance(requested_bytes, bool) or not isinstance(requested_bytes, int) or requested_bytes < 0:
@@ -140,7 +166,7 @@ class QuotaAdmissionService:
         if age < timedelta(0) or age > self.max_snapshot_age:
             raise StaleUsageSnapshotError("measured-usage snapshot is stale or dated in the future")
 
-        with self.mutation_guard:
+        with (nullcontext() if guard_held else self.mutation_guard):
             last_error: Exception | None = None
             for _ in range(self.max_attempts):
                 stored = self.store.load()
