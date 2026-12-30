@@ -263,16 +263,17 @@ def test_full_trash_flow_persists_checkpoints_and_commits_audit():
 
 
 @pytest.mark.parametrize(
-    ("checkpoint", "record_status_after_failure", "audit_events_after_failure"),
+    ("checkpoint", "record_status_after_failure", "audit_events_after_failure", "binary_calls_after_failure"),
     [
-        (OperationStatus.REMOTE_VERIFIED, AssetStatus.ACTIVE, 0),
-        (OperationStatus.REGISTRY_COMMITTED, AssetStatus.TRASH, 0),
-        (OperationStatus.AUDIT_COMMITTED, AssetStatus.TRASH, 1),
+        (OperationStatus.REMOTE_STARTED, AssetStatus.ACTIVE, 0, 0),
+        (OperationStatus.REMOTE_VERIFIED, AssetStatus.ACTIVE, 0, 2),
+        (OperationStatus.REGISTRY_COMMITTED, AssetStatus.TRASH, 0, 2),
+        (OperationStatus.AUDIT_COMMITTED, AssetStatus.TRASH, 1, 2),
     ],
-    ids=("remote-verified", "registry-committed", "audit-committed"),
+    ids=("remote-started", "remote-verified", "registry-committed", "audit-committed"),
 )
 def test_uncertain_checkpoint_recovers_without_repeating_binary_operations(
-    checkpoint, record_status_after_failure, audit_events_after_failure,
+    checkpoint, record_status_after_failure, audit_events_after_failure, binary_calls_after_failure,
 ):
     service, records, backend, envelopes, audit, _ = make_service()
     envelopes.fail_remote_after_status_once = checkpoint.value
@@ -286,8 +287,8 @@ def test_uncertain_checkpoint_recovers_without_repeating_binary_operations(
     stored = envelopes.load("lifecycle-op-0001")
     assert stored.envelope.status is checkpoint
     assert records.record.status is record_status_after_failure
-    assert len(backend.create_calls) == 2
-    assert len(backend.delete_calls) == 2
+    assert len(backend.create_calls) == binary_calls_after_failure
+    assert len(backend.delete_calls) == binary_calls_after_failure
     assert len(audit.events) == audit_events_after_failure
 
     recovered = run(service, at=NOW + timedelta(seconds=2))
