@@ -33,7 +33,7 @@ def test_callback_provider_fetches_a_fresh_token_for_every_request():
 def test_callback_provider_fails_closed_for_unavailable_or_invalid_secret():
     assert CallbackGitHubTokenProvider(lambda: None).get_token() is None
     assert CallbackGitHubTokenProvider(lambda: "  ").get_token() is None
-    assert CallbackGitHubTokenProvider(lambda: "bad\\ntoken").get_token() is None
+    assert CallbackGitHubTokenProvider(lambda: "bad\ntoken").get_token() is None
 
     def unavailable():
         raise RuntimeError("secret store unavailable")
