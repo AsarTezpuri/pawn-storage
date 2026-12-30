@@ -31,9 +31,14 @@ class ProjectMutationQueue:
             raise ValueError("project_id must be a non-empty string without NUL characters")
 
     def hold(self, project_id: str) -> "_ProjectMutationLease":
-        """Return a context manager that acquires this project's FIFO queue slot."""
+        """Return a one-shot context manager for this project's FIFO queue slot."""
         self._validate_project_id(project_id)
         return _ProjectMutationLease(self, project_id)
+
+    def guard(self, project_id: str) -> "_ReusableProjectMutationGuard":
+        """Return a reusable, thread-safe context manager bound to one project."""
+        self._validate_project_id(project_id)
+        return _ReusableProjectMutationGuard(self, project_id)
 
     def _acquire(self, project_id: str) -> tuple[_ProjectQueueState, int, int]:
         thread_id = threading.get_ident()
@@ -110,3 +115,33 @@ class _ProjectMutationLease:
         self._ticket = None
         self._thread_id = None
         return False
+
+
+class _ReusableProjectMutationGuard:
+    """Reusable adapter for services that retain a context-manager guard.
+
+    Each thread gets its own one-shot lease, while the underlying queue still
+    rejects same-thread re-entry and serializes all mutations for this project.
+    """
+
+    def __init__(self, queue: ProjectMutationQueue, project_id: str) -> None:
+        self._queue = queue
+        self._project_id = project_id
+        self._local = threading.local()
+
+    def __enter__(self) -> "_ReusableProjectMutationGuard":
+        if getattr(self._local, "lease", None) is not None:
+            raise RuntimeError("project mutation guard is not re-entrant")
+        lease = self._queue.hold(self._project_id)
+        lease.__enter__()
+        self._local.lease = lease
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> bool:
+        lease = getattr(self._local, "lease", None)
+        if lease is None:
+            raise RuntimeError("project mutation guard was not acquired")
+        try:
+            return lease.__exit__(exc_type, exc, tb)
+        finally:
+            del self._local.lease
