@@ -25,6 +25,9 @@ class ScriptedGitHubTransport:
         self.fail_before_put_once = False
         self.fail_after_delete_once = False
         self.fail_before_delete_once = False
+        self.fail_get_once = False
+        self.fail_get_after_put_once = False
+        self.fail_get_after_delete_once = False
 
     def request(self, method, url, *, json=None):
         parts = urlsplit(url)
@@ -38,6 +41,9 @@ class ScriptedGitHubTransport:
             raise ContentsHTTPError(404, request_id="blob-missing")
         path = unquote(parts.path.split("/contents/", 1)[1])
         if method == "GET":
+            if self.fail_get_once:
+                self.fail_get_once = False
+                raise TimeoutError("simulated provider read-back outage")
             if path not in self.objects:
                 raise ContentsHTTPError(404, request_id="gh-request-404")
             content = self.objects[path]
@@ -51,6 +57,9 @@ class ScriptedGitHubTransport:
             self.objects[path] = base64.b64decode(json["content"])
             if self.fail_after_put_once:
                 self.fail_after_put_once = False
+                if self.fail_get_after_put_once:
+                    self.fail_get_after_put_once = False
+                    self.fail_get_once = True
                 raise TimeoutError("simulated lost acknowledgement after provider commit")
             return {"content": {"sha": git_blob_sha(self.objects[path])}}
         if method == "DELETE":
@@ -64,6 +73,9 @@ class ScriptedGitHubTransport:
             del self.objects[path]
             if self.fail_after_delete_once:
                 self.fail_after_delete_once = False
+                if self.fail_get_after_delete_once:
+                    self.fail_get_after_delete_once = False
+                    self.fail_get_once = True
                 raise TimeoutError("simulated lost delete acknowledgement after provider commit")
             return {"commit": {"sha": "commit-deleted"}}
         raise AssertionError(f"unexpected request: {method} {url}")
@@ -248,3 +260,46 @@ def test_delete_returns_typed_role_bound_absence_proof():
     assert evidence.role == "preview"
     assert absence.role == "preview"
     assert absence.path == "trash/assets/delete.webp"
+
+
+
+def test_move_fails_closed_when_destination_readback_is_unavailable_after_commit():
+    store, transport = make_store()
+    payload = b"destination-committed-but-readback-unavailable"
+    digest = hashlib.sha256(payload).hexdigest()
+    source = "assets/source.webp"
+    destination = "trash/assets/source.webp"
+    store.create(source, payload, message="upload")
+    transport.fail_after_put_once = True
+    transport.fail_get_after_put_once = True
+    executor = LifecycleObjectExecutor(store)
+
+    with pytest.raises(BinaryObjectRemoteError):
+        executor.move(
+            role="original", source_path=source, destination_path=destination,
+            expected_size=len(payload), expected_sha256=digest,
+            operation_id="lifecycle-op-0001", at=NOW,
+        )
+
+    assert store.read(source) == payload
+    assert store.read(destination) == payload
+
+
+def test_delete_fails_closed_when_absence_readback_is_unavailable_after_commit():
+    store, transport = make_store()
+    payload = b"delete-committed-but-absence-readback-unavailable"
+    digest = hashlib.sha256(payload).hexdigest()
+    path = "assets/delete-readback-outage.webp"
+    store.create(path, payload, message="upload")
+    transport.fail_after_delete_once = True
+    transport.fail_get_after_delete_once = True
+    executor = LifecycleObjectExecutor(store)
+
+    with pytest.raises(BinaryObjectRemoteError):
+        executor.delete(
+            role="original", path=path, expected_size=len(payload),
+            expected_sha256=digest, operation_id="lifecycle-op-0001", at=NOW,
+        )
+
+    with pytest.raises(BinaryObjectNotFoundError):
+        store.inspect(path)
