@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import hashlib
+import threading
 
 import pytest
 
@@ -10,6 +11,7 @@ from pawn_storage.binary_store import (
 from pawn_storage.counter_persistence import StoredAssetIdCounterState
 from pawn_storage.counters import AssetIdCounterState
 from pawn_storage.project import ProjectRegistration, ProjectStatus
+from pawn_storage.mutation_queue import ProjectMutationQueue
 from pawn_storage.quota import QuotaPolicy
 from pawn_storage.quota_admission import (
     MeasuredUsageSnapshot, QuotaAdmissionService, QuotaExceededError,
@@ -161,14 +163,14 @@ def make_registration(limit=800_000_000, status=ProjectStatus.ACTIVE):
     )
 
 
-def make_coordinator(*, limit=800_000_000, registration=None):
+def make_coordinator(*, limit=800_000_000, registration=None, mutation_guard=None):
     registration = registration or make_registration(limit=limit)
     quota_store = MemoryQuotaStore()
     counter_store = MemoryCounterStore()
     binary = MemoryBinaryStore()
     record_store = MemoryRecordStore()
     admission = QuotaAdmissionService(
-        quota_store, mutation_guard=Guard(), policy=registration.quota_policy,
+        quota_store, mutation_guard=mutation_guard or Guard(), policy=registration.quota_policy,
     )
     coordinator = AssetUploadCoordinator(
         registration=registration,
@@ -446,3 +448,40 @@ def test_quota_settlement_acknowledgement_loss_is_reported_without_reupload():
     assert len(binary.objects) == 2
     assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.COMMITTED
     assert quota.stored.ledger.reserved_bytes == 0
+
+
+
+def test_concurrent_same_operation_upload_holds_one_lease_across_entire_workflow():
+    queue = ProjectMutationQueue()
+    guard = queue.guard("talesmith")
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator(
+        mutation_guard=guard,
+    )
+    barrier = threading.Barrier(3)
+    successes = []
+    failures = []
+
+    def run_upload():
+        barrier.wait(timeout=3)
+        try:
+            successes.append(upload(coordinator, snapshot, preview=None))
+        except Exception as exc:
+            failures.append(exc)
+
+    first = threading.Thread(target=run_upload)
+    second = threading.Thread(target=run_upload)
+    first.start()
+    second.start()
+    barrier.wait(timeout=3)
+    first.join(timeout=5)
+    second.join(timeout=5)
+
+    assert not first.is_alive() and not second.is_alive()
+    assert len(successes) == 1
+    assert len(failures) == 1
+    assert len(counters.states) == 1
+    assert len(binary.objects) == 1
+    assert records.record == successes[0].record
+    reservation = quota.stored.ledger.reservations[0]
+    assert reservation.status is QuotaReservationStatus.COMMITTED
+    assert queue._projects == {}
