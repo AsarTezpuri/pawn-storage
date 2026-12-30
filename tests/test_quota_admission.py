@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import threading
 
@@ -359,3 +360,52 @@ def test_committed_bytes_equal_to_snapshot_timestamp_are_counted_conservatively(
     assert result.outstanding_reserved_bytes == 41
     assert result.effective_usage_bytes == 40
     assert result.projected_usage_bytes == 41
+
+
+def test_ten_concurrent_quota_admissions_never_oversubscribe_hard_limit():
+    class ThreadSafeGuard:
+        def __init__(self):
+            self.entered = 0
+            self.lock = threading.Lock()
+
+        def __enter__(self):
+            self.lock.acquire()
+            self.entered += 1
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            self.lock.release()
+            return False
+
+    workers = 10
+    store = MemoryStore()
+    guard = ThreadSafeGuard()
+    app = QuotaAdmissionService(
+        store,
+        mutation_guard=guard,
+        policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
+    )
+    measured = snapshot()
+    start = threading.Barrier(workers)
+
+    def reserve(index):
+        start.wait(timeout=5)
+        try:
+            return app.admit(
+                f"hard-limit-worker-{index}",
+                100_000_000,
+                snapshot=measured,
+                now=NOW,
+            )
+        except QuotaExceededError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        results = list(executor.map(reserve, range(workers)))
+
+    admitted = [result for result in results if result is not None]
+    assert len(admitted) == 8
+    assert store.ledger.reserved_bytes == 800_000_000
+    assert len(store.ledger.reservations) == 8
+    assert len({item.operation_id for item in store.ledger.reservations}) == 8
+    assert guard.entered == workers
