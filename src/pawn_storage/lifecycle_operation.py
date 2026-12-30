@@ -363,6 +363,25 @@ class LifecycleOperationCoordinator:
                             "operation ID already exists with different immutable intent"
                         ) from exc
                     stored_envelope = raced
+                except RegistrationRemoteError as exc:
+                    try:
+                        raced = self.envelope_store.load(operation_id)
+                    except Exception as inspect_error:
+                        raise LifecycleOperationReconciliationRequiredError(
+                            "prepared envelope create outcome and read-back are uncertain"
+                        ) from inspect_error
+                    if raced is None:
+                        raise LifecycleOperationReconciliationRequiredError(
+                            "prepared envelope create outcome is uncertain"
+                        ) from exc
+                    if (
+                        raced.envelope.to_json() != envelope.to_json()
+                        or raced.envelope.actor_id != actor_id
+                    ):
+                        raise LifecycleOperationConflictError(
+                            "operation ID already exists with different immutable intent"
+                        ) from exc
+                    stored_envelope = raced
 
             envelope = stored_envelope.envelope
             evidence = envelope.lifecycle_evidence
