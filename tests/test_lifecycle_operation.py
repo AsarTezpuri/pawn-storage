@@ -338,7 +338,7 @@ def test_prepared_envelope_create_readback_outage_blocks_side_effects_until_retr
     assert records.record.status is AssetStatus.ACTIVE
     assert backend.create_calls == []
     assert backend.delete_calls == []
-    assert audit.events == []
+    assert audit.events == {}
 
     recovered = run(service, at=NOW + timedelta(seconds=2))
 
