@@ -171,9 +171,9 @@ Not confirmed as implemented end-to-end on current main:
 
 - [x] Corrected the repository-owner example in `docs/architecture/architecture-baseline.md`; it now identifies `AsarTezpuri/pawn-storage` and labels the document as a historical architecture baseline.
 - [x] Updated the architecture-baseline header to state its historical status, original date and pointer to the live `plans` tracker; it no longer implies the main branch is still on the original draft branch.
-- [ ] Keep README, orchestration design and this plan consistent: process-local serialization is not distributed locking.
+- [x] Verified README, mutation queue implementation and architecture documentation consistently state that process-local serialization is not distributed locking; initial deployment requires one authoritative writer per project.
 - [ ] Ensure completed capability claims are backed by code/tests on main, not only architecture documentation.
-- [ ] Add/update repository-layout documentation if module tree changes materially.
+- [x] Added `docs/architecture/package-map.md` and linked it from README to document the current package modules and responsibility boundaries.
 
 ## 7. Completion definitions
 
@@ -268,3 +268,6 @@ Not confirmed as implemented end-to-end on current main:
 
 
 - **2026-12-30:** Reconciled two stale documentation checklist items: the architecture baseline already had the correct active repository owner and a clearly historical status/header. Marked those verified items complete; no runtime code or production configuration changed. Pending documentation-only PR validation.
+
+
+- **2026-12-30:** PR #42 merged (`f701ee55ea276612332f7c286b3b0f651b1ddef296a3ee06be71e897a0169058`) after exact-head CI passed: 414 tests passed. Added a current package map and reconciled the process-local serialization documentation/checklist. No runtime code, credentials, production initialization or live provider writes changed in this documentation round.
