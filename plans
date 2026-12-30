@@ -18,7 +18,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 
 ## Current progress snapshot
 
-**Checklist progress: 85%** — 115 of 140 items complete, 9 partially complete (counted as half), and 16 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
+**Checklist progress: 86%** — 115 of 140 items complete, 10 partially complete (counted as half), and 15 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
 
 ## 2. Approved decisions
 
