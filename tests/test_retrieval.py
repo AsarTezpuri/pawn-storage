@@ -76,8 +76,9 @@ def make_service(record=None, values=None):
         return stores.get(asset_id, MemoryRecordStore(None))
 
     service = VerifiedAssetRetrievalService(
-        project_id="talesmith", record_store_resolver=resolver,
-        binary_store=backend,
+        project_id="talesmith", project_code="ts",
+        required_paths=("assets", "previews"),
+        record_store_resolver=resolver, binary_store=backend,
     )
     return service, backend, resolved
 
@@ -174,5 +175,37 @@ def test_missing_registry_record_is_reported_without_binary_access():
 
     with pytest.raises(AssetRecordNotFoundError, match="record does not exist"):
         service.retrieve(ASSET_ID)
+
+    assert backend.read_calls == []
+
+
+
+def test_asset_id_with_another_project_code_is_rejected_before_record_resolution():
+    service, backend, resolved = make_service()
+    foreign_id = ASSET_ID.replace("ts-", "other-")
+
+    with pytest.raises(Exception, match="another project code"):
+        service.retrieve(foreign_id)
+
+    assert resolved == []
+    assert backend.read_calls == []
+
+
+def test_registry_original_path_outside_project_roots_is_rejected_before_binary_read():
+    record = make_record(repository_path="other-project/assets/scene.webp")
+    service, backend, _ = make_service(record)
+
+    with pytest.raises(Exception, match="outside this project's registered paths"):
+        service.retrieve(ASSET_ID)
+
+    assert backend.read_calls == []
+
+
+def test_registry_preview_path_outside_project_roots_is_rejected_before_binary_read():
+    record = make_record(preview_path="other-project/previews/scene.webp")
+    service, backend, _ = make_service(record)
+
+    with pytest.raises(Exception, match="outside this project's registered paths"):
+        service.retrieve(ASSET_ID, include_preview=True)
 
     assert backend.read_calls == []
