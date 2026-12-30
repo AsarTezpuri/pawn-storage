@@ -201,14 +201,24 @@ class LifecycleOperationCoordinator:
                 updated, expected_sha=stored.blob_sha, message=message
             )
         except RegistrationConflictError as exc:
-            latest = self.envelope_store.load(updated.operation_id)
+            try:
+                latest = self.envelope_store.load(updated.operation_id)
+            except Exception as inspect_error:
+                raise LifecycleOperationReconciliationRequiredError(
+                    "operation checkpoint conflict and read-back are uncertain"
+                ) from inspect_error
             if latest is not None and latest.envelope.to_json() == updated.to_json():
                 return latest
             raise LifecycleOperationReconciliationRequiredError(
                 "operation envelope changed concurrently; inspect its latest checkpoint"
             ) from exc
         except RegistrationRemoteError as exc:
-            latest = self.envelope_store.load(updated.operation_id)
+            try:
+                latest = self.envelope_store.load(updated.operation_id)
+            except Exception as inspect_error:
+                raise LifecycleOperationReconciliationRequiredError(
+                    "operation checkpoint write outcome and read-back are uncertain"
+                ) from inspect_error
             if latest is not None and latest.envelope.to_json() == updated.to_json():
                 return latest
             raise LifecycleOperationReconciliationRequiredError(
