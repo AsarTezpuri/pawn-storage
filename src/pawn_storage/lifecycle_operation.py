@@ -354,8 +354,17 @@ class LifecycleOperationCoordinator:
                         envelope, message="Prepare lifecycle operation"
                     )
                 except RegistrationConflictError as exc:
-                    raced = self.envelope_store.load(operation_id)
-                    if raced is None or raced.envelope.lifecycle_evidence is None or (
+                    try:
+                        raced = self.envelope_store.load(operation_id)
+                    except Exception as inspect_error:
+                        raise LifecycleOperationReconciliationRequiredError(
+                            "prepared envelope conflict and read-back are uncertain"
+                        ) from inspect_error
+                    if raced is None:
+                        raise LifecycleOperationReconciliationRequiredError(
+                            "prepared envelope conflict could not be confirmed by read-back"
+                        ) from exc
+                    if raced.envelope.lifecycle_evidence is None or (
                         raced.envelope.lifecycle_evidence.request_fingerprint != fingerprint
                         or raced.envelope.actor_id != actor_id
                     ):

@@ -107,6 +107,7 @@ class MemoryEnvelopeStore:
         self.fail_remote_after_status_once = None
         self.fail_remote_after_create_once = False
         self.fail_create_readback_once = False
+        self.fail_conflict_create_once = False
 
     def load(self, operation_id):
         if self.fail_load_once:
@@ -115,6 +116,11 @@ class MemoryEnvelopeStore:
         return self.items.get(operation_id)
 
     def create(self, envelope, *, message):
+        if self.fail_conflict_create_once:
+            self.fail_conflict_create_once = False
+            self.items[envelope.operation_id] = StoredOperationEnvelope(envelope, "env-sha-1")
+            self.fail_load_once = True
+            raise RegistrationConflictError("simulated concurrent prepared-envelope creation")
         if envelope.operation_id in self.items:
             raise RegistrationConflictError("operation exists")
         stored = StoredOperationEnvelope(envelope, "env-sha-1")
@@ -335,6 +341,32 @@ def test_prepared_envelope_create_readback_outage_blocks_side_effects_until_retr
         run(service)
 
     assert envelopes.load("lifecycle-op-0001").envelope.status is OperationStatus.PREPARED
+    assert records.record.status is AssetStatus.ACTIVE
+    assert backend.create_calls == []
+    assert backend.delete_calls == []
+    assert audit.events == {}
+
+    recovered = run(service, at=NOW + timedelta(seconds=2))
+
+    assert recovered.status is OperationStatus.AUDIT_COMMITTED
+    assert records.record.status is AssetStatus.TRASH
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
+    assert len(audit.events) == 1
+
+
+def test_prepared_envelope_conflict_with_readback_outage_is_reconciliation_required():
+    service, records, backend, envelopes, audit, _ = make_service()
+    envelopes.fail_conflict_create_once = True
+
+    with pytest.raises(
+        LifecycleOperationReconciliationRequiredError,
+        match="prepared envelope conflict and read-back are uncertain",
+    ):
+        run(service)
+
+    stored = envelopes.load("lifecycle-op-0001")
+    assert stored.envelope.status is OperationStatus.PREPARED
     assert records.record.status is AssetStatus.ACTIVE
     assert backend.create_calls == []
     assert backend.delete_calls == []
