@@ -234,6 +234,27 @@ def test_ambiguous_binary_acknowledgement_recovers_only_after_exact_hash_readbac
     assert len([call for call in binary.calls if call == ("create", "assets/ts-th.fu.mo.ni-bg-img-2912.0001.bin")]) == 1
 
 
+def test_first_binary_create_ambiguous_with_confirmed_absence_retains_quota_for_reconciliation():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    path = "assets/ts-th.fu.mo.ni-bg-img-2912.0001.bin"
+    binary.fail_before_create_path = path
+
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="partial outcome"):
+        upload(coordinator, snapshot, preview=None)
+
+    reservation = quota.stored.ledger.reservations[0]
+    assert reservation.status is QuotaReservationStatus.RECONCILIATION_REQUIRED
+    assert reservation.size_bytes == len(b"original")
+    assert binary.objects == {}
+    assert ("create", path) in binary.calls
+    assert ("inspect", path) in binary.calls
+    assert records.record is None
+    assert counters.states["talesmith"].next_serial == 2
+
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="unresolved quota reservation"):
+        upload(coordinator, snapshot, preview=None)
+
+
 def test_preview_failure_after_original_upload_keeps_full_quota_reserved_and_blocks_retry():
     coordinator, quota, counters, binary, records, snapshot = make_coordinator()
     binary.fail_before_create_path = "previews/ts-th.fu.mo.ni-bg-img-2912.0001.jpg"
