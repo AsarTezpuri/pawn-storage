@@ -339,7 +339,7 @@ Manual controls must not silently replace measured facts.
 
 ### 16.4 Initial per-file Git constraint
 
-For the first Git-backed implementation, reject a single regular-Git asset that exceeds GitHub's enforced 100 MiB object limit. Do not silently split or transform original media. Git LFS is not approved by this baseline; any LFS adoption requires a separate cost/quota and controlled compatibility review. The engine must report a clear actionable error for an oversized file.
+For the first Git-backed implementation, reject a single asset that exceeds the GitHub Contents API's 100,000,000-byte (100 MB) per-object limit. This is intentionally stricter than GitHub's separate 100 MiB regular-Git file cap. Do not silently split or transform original media. Git LFS is not approved by this baseline; any LFS adoption requires a separate cost/quota and controlled compatibility review. The engine must report a clear actionable error for an oversized file.
 
 This is an initial provider constraint, not a claim that GitHub is ideal for every media workload.
 

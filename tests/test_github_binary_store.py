@@ -4,6 +4,8 @@ from urllib.parse import unquote, urlsplit
 
 import pytest
 
+import pawn_storage.binary_store as binary_store_module
+
 from pawn_storage.binary_store import (
     BinaryObjectAlreadyExistsError,
     BinaryObjectConflictError,
@@ -166,3 +168,23 @@ def test_unsafe_paths_are_rejected(path):
     store, _ = make_store()
     with pytest.raises(ValueError, match="safe repository-relative"):
         store.inspect(path)
+
+
+
+def test_create_rejects_object_over_provider_limit_before_any_request(monkeypatch):
+    monkeypatch.setattr(binary_store_module, "_MAX_OBJECT_BYTES", 3)
+    store, transport = make_store()
+    calls = []
+    original_request = transport.request
+
+    def tracked_request(method, url, *, json=None):
+        calls.append((method, url))
+        return original_request(method, url, json=json)
+
+    monkeypatch.setattr(transport, "request", tracked_request)
+
+    with pytest.raises(ValueError, match="100 MB Contents API limit"):
+        store.create("assets/oversized.bin", b"four", message="reject oversized object")
+
+    assert calls == []
+    assert transport.objects == {}
