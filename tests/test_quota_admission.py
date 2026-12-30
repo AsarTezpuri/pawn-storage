@@ -409,3 +409,54 @@ def test_ten_concurrent_quota_admissions_never_oversubscribe_hard_limit():
     assert len(store.ledger.reservations) == 8
     assert len({item.operation_id for item in store.ledger.reservations}) == 8
     assert guard.entered == workers
+
+
+
+def test_hundred_concurrent_quota_admissions_respect_project_hard_limit():
+    class ThreadSafeGuard:
+        def __init__(self):
+            self.entered = 0
+            self.lock = threading.Lock()
+
+        def __enter__(self):
+            self.lock.acquire()
+            self.entered += 1
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            self.lock.release()
+            return False
+
+    workers = 100
+    bytes_each = 10_000_000
+    store = MemoryStore()
+    guard = ThreadSafeGuard()
+    app = QuotaAdmissionService(
+        store,
+        mutation_guard=guard,
+        policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
+    )
+    measured = snapshot()
+    start = threading.Barrier(workers)
+
+    def reserve(index):
+        start.wait(timeout=15)
+        try:
+            return app.admit(
+                f"stress-worker-{index}",
+                bytes_each,
+                snapshot=measured,
+                now=NOW,
+            )
+        except QuotaExceededError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        results = list(executor.map(reserve, range(workers)))
+
+    admitted = [result for result in results if result is not None]
+    assert len(admitted) == 80
+    assert store.ledger.reserved_bytes == 800_000_000
+    assert len(store.ledger.reservations) == 80
+    assert len({item.operation_id for item in store.ledger.reservations}) == 80
+    assert guard.entered == workers
