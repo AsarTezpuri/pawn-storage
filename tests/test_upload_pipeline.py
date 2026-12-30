@@ -234,6 +234,23 @@ def test_ambiguous_binary_acknowledgement_recovers_only_after_exact_hash_readbac
     assert len([call for call in binary.calls if call == ("create", "assets/ts-th.fu.mo.ni-bg-img-2912.0001.bin")]) == 1
 
 
+def test_preview_create_acknowledgement_loss_recovers_from_exact_hash_readback():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    path = "previews/ts-th.fu.mo.ni-bg-img-2912.0001.jpg"
+    binary.fail_after_create_path = path
+
+    receipt = upload(coordinator, snapshot)
+
+    assert receipt.recovered_objects == ("preview",)
+    assert receipt.record.preview_path == path
+    assert binary.objects["assets/ts-th.fu.mo.ni-bg-img-2912.0001.bin"] == b"original"
+    assert binary.objects[path] == b"preview"
+    assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.COMMITTED
+    assert quota.stored.ledger.reservations[0].size_bytes == len(b"original") + len(b"preview")
+    assert records.record == receipt.record
+    assert len([call for call in binary.calls if call == ("create", path)]) == 1
+
+
 def test_first_binary_create_ambiguous_with_confirmed_absence_retains_quota_for_reconciliation():
     coordinator, quota, counters, binary, records, snapshot = make_coordinator()
     path = "assets/ts-th.fu.mo.ni-bg-img-2912.0001.bin"
