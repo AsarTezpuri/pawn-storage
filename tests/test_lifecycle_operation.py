@@ -105,6 +105,8 @@ class MemoryEnvelopeStore:
         self.items = {}
         self.fail_load_once = False
         self.fail_remote_after_status_once = None
+        self.fail_remote_after_create_once = False
+        self.fail_create_readback_once = False
 
     def load(self, operation_id):
         if self.fail_load_once:
@@ -117,6 +119,12 @@ class MemoryEnvelopeStore:
             raise RegistrationConflictError("operation exists")
         stored = StoredOperationEnvelope(envelope, "env-sha-1")
         self.items[envelope.operation_id] = stored
+        if self.fail_remote_after_create_once:
+            self.fail_remote_after_create_once = False
+            if self.fail_create_readback_once:
+                self.fail_create_readback_once = False
+                self.fail_load_once = True
+            raise RegistrationRemoteError("simulated lost prepared-envelope create acknowledgement")
         return stored
 
     def update(self, envelope, *, expected_sha, message):
@@ -263,16 +271,17 @@ def test_full_trash_flow_persists_checkpoints_and_commits_audit():
 
 
 @pytest.mark.parametrize(
-    ("checkpoint", "record_status_after_failure", "audit_events_after_failure"),
+    ("checkpoint", "record_status_after_failure", "audit_events_after_failure", "binary_calls_after_failure"),
     [
-        (OperationStatus.REMOTE_VERIFIED, AssetStatus.ACTIVE, 0),
-        (OperationStatus.REGISTRY_COMMITTED, AssetStatus.TRASH, 0),
-        (OperationStatus.AUDIT_COMMITTED, AssetStatus.TRASH, 1),
+        (OperationStatus.REMOTE_STARTED, AssetStatus.ACTIVE, 0, 0),
+        (OperationStatus.REMOTE_VERIFIED, AssetStatus.ACTIVE, 0, 2),
+        (OperationStatus.REGISTRY_COMMITTED, AssetStatus.TRASH, 0, 2),
+        (OperationStatus.AUDIT_COMMITTED, AssetStatus.TRASH, 1, 2),
     ],
     ids=("remote-verified", "registry-committed", "audit-committed"),
 )
 def test_uncertain_checkpoint_recovers_without_repeating_binary_operations(
-    checkpoint, record_status_after_failure, audit_events_after_failure,
+    checkpoint, record_status_after_failure, audit_events_after_failure, binary_calls_after_failure,
 ):
     service, records, backend, envelopes, audit, _ = make_service()
     envelopes.fail_remote_after_status_once = checkpoint.value
@@ -286,8 +295,8 @@ def test_uncertain_checkpoint_recovers_without_repeating_binary_operations(
     stored = envelopes.load("lifecycle-op-0001")
     assert stored.envelope.status is checkpoint
     assert records.record.status is record_status_after_failure
-    assert len(backend.create_calls) == 2
-    assert len(backend.delete_calls) == 2
+    assert len(backend.create_calls) == binary_calls_after_failure
+    assert len(backend.delete_calls) == binary_calls_after_failure
     assert len(audit.events) == audit_events_after_failure
 
     recovered = run(service, at=NOW + timedelta(seconds=2))
@@ -298,6 +307,46 @@ def test_uncertain_checkpoint_recovers_without_repeating_binary_operations(
     assert len(backend.delete_calls) == 2
     assert len(audit.events) == 1
     assert len(audit.append_calls) == 1
+
+
+def test_prepared_envelope_create_acknowledgement_loss_recovers_from_exact_readback():
+    service, records, backend, envelopes, audit, _ = make_service()
+    envelopes.fail_remote_after_create_once = True
+
+    result = run(service)
+
+    assert result.status is OperationStatus.AUDIT_COMMITTED
+    assert envelopes.load("lifecycle-op-0001").envelope.status is OperationStatus.AUDIT_COMMITTED
+    assert records.record.status is AssetStatus.TRASH
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
+    assert len(audit.events) == 1
+
+
+def test_prepared_envelope_create_readback_outage_blocks_side_effects_until_retry():
+    service, records, backend, envelopes, audit, _ = make_service()
+    envelopes.fail_remote_after_create_once = True
+    envelopes.fail_create_readback_once = True
+
+    with pytest.raises(
+        LifecycleOperationReconciliationRequiredError,
+        match="prepared envelope create outcome and read-back are uncertain",
+    ):
+        run(service)
+
+    assert envelopes.load("lifecycle-op-0001").envelope.status is OperationStatus.PREPARED
+    assert records.record.status is AssetStatus.ACTIVE
+    assert backend.create_calls == []
+    assert backend.delete_calls == []
+    assert audit.events == []
+
+    recovered = run(service, at=NOW + timedelta(seconds=2))
+
+    assert recovered.status is OperationStatus.AUDIT_COMMITTED
+    assert records.record.status is AssetStatus.TRASH
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
+    assert len(audit.events) == 1
 
 
 def test_same_request_replay_is_idempotent_and_does_not_repeat_audit():
