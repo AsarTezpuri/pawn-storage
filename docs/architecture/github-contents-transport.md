@@ -47,3 +47,17 @@ A timeout or connection loss can occur after GitHub has accepted a write. Theref
 The transport's tests use a mocked opener. Integration tests additionally run the real registration, binary-object, and audit stores against a stateful mocked Contents/Blobs API. These tests validate request construction, token injection, conditional updates, read-back, delete/absence verification, and idempotent audit append without production credentials or live repository writes.
 
 Passing mocked tests does not prove a production token's permissions, GitHub App installation configuration, live provider behaviour, or deployment secret handling. Those remain explicit release gates.
+
+
+### Callback-backed token provider
+
+`CallbackGitHubTokenProvider` adapts a deployment-owned secret lookup to the transport's `get_token()` contract:
+
+```python
+from pawn_storage import CallbackGitHubTokenProvider, GitHubContentsHTTPTransport
+
+runtime_tokens = CallbackGitHubTokenProvider(secret_manager.read_github_token)
+transport = GitHubContentsHTTPTransport(token_provider=runtime_tokens)
+```
+
+The callback is invoked for every request; no token is cached. Missing, malformed, or unavailable credentials return no token, causing the transport to fail closed before making the HTTP request. The adapter does not select a secret manager, authenticate users, mint GitHub tokens, or replace deployment-owned rotation and permission controls.
