@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from itertools import product
 
 import pytest
 
@@ -84,3 +85,38 @@ def test_reconciliation_requires_distinct_evidence_references():
             EvidenceState.UNKNOWN, EvidenceState.UNKNOWN, EvidenceState.UNKNOWN,
             "", "registry", "audit",
         )
+
+
+
+def test_reconciliation_evidence_state_matrix_never_advances_past_proven_prefix():
+    states = tuple(EvidenceState)
+    for remote, registry, audit in product(states, repeat=3):
+        result = assess_reconciliation(flagged(), evidence(remote, registry, audit))
+
+        if (remote, registry, audit) == (
+            EvidenceState.ABSENT, EvidenceState.ABSENT, EvidenceState.ABSENT,
+        ):
+            expected = OperationStatus.PREPARED
+        elif remote is EvidenceState.CONFIRMED and registry is EvidenceState.CONFIRMED:
+            expected = (
+                OperationStatus.AUDIT_COMMITTED
+                if audit is EvidenceState.CONFIRMED
+                else OperationStatus.REGISTRY_COMMITTED
+            )
+        elif remote is EvidenceState.CONFIRMED and registry is not EvidenceState.CONFIRMED:
+            expected = (
+                OperationStatus.REMOTE_VERIFIED
+                if audit is not EvidenceState.CONFIRMED
+                else None
+            )
+        else:
+            expected = None
+
+        assert result.resolved is (expected is not None), (
+            remote, registry, audit, result
+        )
+        if expected is not None:
+            assert result.target_status is expected
+        else:
+            assert result.unresolved_reason
+            assert result.evidence_references == ()
