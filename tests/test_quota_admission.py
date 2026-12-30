@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from threading import Barrier, Lock
 
 import pytest
 
@@ -19,10 +21,13 @@ NOW = datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc)
 class Guard:
     def __init__(self):
         self.entered = 0
+        self._lock = Lock()
     def __enter__(self):
+        self._lock.acquire()
         self.entered += 1
         return self
     def __exit__(self, exc_type, exc, tb):
+        self._lock.release()
         return False
 
 
@@ -177,6 +182,34 @@ def test_retry_exhaustion_is_typed_and_queue_guard_is_used():
     with pytest.raises(QuotaAdmissionConflictError):
         app.admit("new", 1, snapshot=snapshot(), now=NOW)
     assert guard.entered == 2
+
+
+def test_concurrent_quota_admissions_cannot_oversubscribe_the_project_limit():
+    app, store, guard = service()
+    workers = 10
+    start = Barrier(workers)
+
+    def reserve(index):
+        start.wait()
+        try:
+            return app.admit(
+                f"concurrent-upload-{index}",
+                100_000_000,
+                snapshot=snapshot(),
+                now=NOW,
+            )
+        except QuotaExceededError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        results = list(executor.map(reserve, range(workers)))
+
+    admitted = [result for result in results if result is not None]
+    assert len(admitted) == 8
+    assert store.ledger.reserved_bytes == 800_000_000
+    assert len(store.ledger.reservations) == 8
+    assert len({item.operation_id for item in store.ledger.reservations}) == 8
+    assert guard.entered == workers
 
 
 def test_project_isolation_rejects_a_foreign_loaded_ledger():
