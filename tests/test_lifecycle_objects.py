@@ -6,8 +6,8 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 from pawn_storage.binary_store import (
-    BinaryObjectNotFoundError, BinaryObjectStillPresentError,
-    GitHubContentsBinaryObjectStore,
+    BinaryObjectNotFoundError, BinaryObjectRemoteError,
+    BinaryObjectStillPresentError, GitHubContentsBinaryObjectStore,
 )
 from pawn_storage.lifecycle_objects import LifecycleObjectExecutionError, LifecycleObjectExecutor
 from pawn_storage.persistence import ContentsHTTPError
@@ -22,6 +22,7 @@ class ScriptedGitHubTransport:
     def __init__(self):
         self.objects = {}
         self.fail_after_put_once = False
+        self.fail_before_put_once = False
         self.fail_after_delete_once = False
         self.fail_before_delete_once = False
 
@@ -44,6 +45,9 @@ class ScriptedGitHubTransport:
         if method == "PUT":
             if path in self.objects:
                 raise ContentsHTTPError(422)
+            if self.fail_before_put_once:
+                self.fail_before_put_once = False
+                raise TimeoutError("simulated lost PUT before provider commit")
             self.objects[path] = base64.b64decode(json["content"])
             if self.fail_after_put_once:
                 self.fail_after_put_once = False
@@ -96,6 +100,28 @@ def test_move_copies_verifies_and_removes_source():
     assert store.read("trash/assets/source.webp") == payload
     with pytest.raises(BinaryObjectNotFoundError):
         store.inspect("assets/source.webp")
+
+
+def test_move_create_timeout_before_provider_commit_preserves_source_and_fails_closed():
+    store, transport = make_store()
+    payload = b"destination-create-not-committed"
+    digest = hashlib.sha256(payload).hexdigest()
+    store.create("assets/source.webp", payload, message="upload")
+    transport.fail_before_put_once = True
+    executor = LifecycleObjectExecutor(store)
+
+    with pytest.raises(BinaryObjectRemoteError, match="outcome may be unknown"):
+        executor.move(
+            role="original", source_path="assets/source.webp",
+            destination_path="trash/assets/source.webp",
+            expected_size=len(payload), expected_sha256=digest,
+            operation_id="lifecycle-op-0001", at=NOW,
+        )
+
+    assert store.read("assets/source.webp") == payload
+    with pytest.raises(BinaryObjectNotFoundError):
+        store.inspect("trash/assets/source.webp")
+    assert list(transport.objects) == ["assets/source.webp"]
 
 
 def test_move_recovers_destination_create_acknowledgement_loss_from_exact_readback():
