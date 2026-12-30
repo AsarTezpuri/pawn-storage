@@ -135,6 +135,25 @@ def test_cross_project_record_is_rejected_before_binary_read():
     assert backend.read_calls == []
 
 
+def test_asset_id_with_another_project_code_is_rejected_before_record_resolution():
+    service, backend, resolved = make_service()
+
+    with pytest.raises(AssetRetrievalError, match="another project code"):
+        service.retrieve("xx-th.fu.mo.ni-bg-img-2912.0001")
+
+    assert resolved == []
+    assert backend.read_calls == []
+
+
+def test_registry_path_outside_project_required_roots_is_rejected_before_binary_read():
+    service, backend, _ = make_service(make_record(repository_path="private/scene.webp"))
+
+    with pytest.raises(AssetRetrievalError, match="outside this project's registered paths"):
+        service.retrieve(ASSET_ID)
+
+    assert backend.read_calls == []
+
+
 def test_original_and_preview_hash_mismatches_are_rejected():
     service, backend, _ = make_service(values={
         "assets/scene.webp": b"tampered",
