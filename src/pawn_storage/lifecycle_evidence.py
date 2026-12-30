@@ -115,7 +115,7 @@ class BulkManifestBinding:
         try:
             AssetId.parse(self.target_asset_id)
         except (TypeError, ValueError) as exc:
-            raise ValueError("target_asset_id must be a canonical TS-assets Asset ID") from exc
+            raise ValueError("target_asset_id must be a canonical Asset ID") from exc
         if not isinstance(self.manifest_digest, str) or not _SHA256.fullmatch(self.manifest_digest):
             raise ValueError("manifest_digest must be a lowercase SHA-256 digest")
         if isinstance(self.target_count, bool) or not isinstance(self.target_count, int) or self.target_count < 1:
