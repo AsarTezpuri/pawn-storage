@@ -71,7 +71,7 @@ class DependencyReference:
             try:
                 AssetId.parse(self.reference_id)
             except ValueError as exc:
-                raise ValueError("blocking dependency reference_id must be a valid TS-assets Asset ID") from exc
+                raise ValueError("blocking dependency reference_id must be a valid canonical Asset ID") from exc
 
 
 def _aware_datetime(name: str, value: datetime) -> None:

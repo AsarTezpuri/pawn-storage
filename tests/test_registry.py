@@ -54,7 +54,7 @@ def test_dependency_reference_rejects_unapproved_kinds(kind):
 
 @pytest.mark.parametrize("reference_id", ["scene-12", "not-an-asset-id", "../bad"])
 def test_blocking_dependency_requires_canonical_asset_id(reference_id):
-    with pytest.raises(ValueError, match="valid TS-assets Asset ID"):
+    with pytest.raises(ValueError, match="valid canonical Asset ID"):
         DependencyReference("blocking", reference_id)
 
 
