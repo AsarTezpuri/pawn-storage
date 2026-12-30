@@ -110,7 +110,7 @@ def test_move_create_timeout_before_provider_commit_preserves_source_and_fails_c
     transport.fail_before_put_once = True
     executor = LifecycleObjectExecutor(store)
 
-    with pytest.raises(BinaryObjectRemoteError, match="request failed"):
+    with pytest.raises(BinaryObjectRemoteError, match="outcome may be unknown"):
         executor.move(
             role="original", source_path="assets/source.webp",
             destination_path="trash/assets/source.webp",
