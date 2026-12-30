@@ -181,7 +181,7 @@ Not confirmed as implemented end-to-end on current main:
 - [~] Engine-level upload and retrieval paths are implemented and integrity-verified. Upload failure recovery is conservative/manual; TaleSmith host integration remains open.
 - [x] Registry, quota and Asset ID allocation are joined in the engine upload coordinator with create-only binary writes, exact read-back, project-bound paths and conservative reconciliation.
 - [~] Lifecycle coordinator executes the full checkpoint sequence and recovers acknowledgement-loss/read-back uncertainty at every persisted phase. Ambiguous binary provider outcomes and broader operational recovery remain conservative/manual.
-- [ ] Authentication, creator approval and dependency rules enforced at trusted host.
+- [~] Trusted-host engine services enforce signed actor proof, project scope/expiry, creator approval for permanent deletion, and dependency blocking. Deployment identity/session validation, production authorization-policy wiring, and deployment-owned key/replay persistence remain open.
 - [x] Audit events are immutable frozen records; the create-only store verifies identical event content on replay, rejects event-ID collisions, and reconciles ambiguous commits. Unit and lifecycle-coordinator tests cover idempotent append and stable-event retry.
 - [x] Automated in-memory end-to-end and failure-injection suite passes (446 tests, including upload, registry, quota, lifecycle, provider read-back outage, reconciliation and redirect-rejection cases). Controlled live-provider validation remains a separate gated task.
 - [ ] TaleSmith uses the engine with TS-assets without project-boundary violations.
