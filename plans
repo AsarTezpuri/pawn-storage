@@ -169,8 +169,8 @@ Not confirmed as implemented end-to-end on current main:
 
 ## 6. Audit corrections / documentation follow-ups
 
-- [ ] Correct stale repository-owner example in `docs/architecture/architecture-baseline.md`: it names `codistic-pawn/pawn-storage`; the active repository is `AsarTezpuri/pawn-storage`. Preserve historical attribution only if clearly labelled historical.
-- [ ] Review architecture-baseline header (`Draft baseline for Loop 001`) and update status/branch metadata so it does not imply main is still on that draft branch.
+- [x] Corrected the repository-owner example in `docs/architecture/architecture-baseline.md`; it now identifies `AsarTezpuri/pawn-storage` and labels the document as a historical architecture baseline.
+- [x] Updated the architecture-baseline header to state its historical status, original date and pointer to the live `plans` tracker; it no longer implies the main branch is still on the original draft branch.
 - [ ] Keep README, orchestration design and this plan consistent: process-local serialization is not distributed locking.
 - [ ] Ensure completed capability claims are backed by code/tests on main, not only architecture documentation.
 - [ ] Add/update repository-layout documentation if module tree changes materially.
@@ -265,3 +265,6 @@ Not confirmed as implemented end-to-end on current main:
 
 
 - **2026-12-30:** PR #41 merged after exact-head full CI run #52646865063 passed (414 tests). Expanded lifecycle checkpoint acknowledgement-loss/read-back-outage tests across `remote_verified`, `registry_committed` and `audit_committed`; each retry resumes from the persisted phase, preserves exactly one audit event, and never repeats binary moves/deletes. No runtime behaviour changed. Squash merge: `9ff2d7616e9bc1c89a12c15bdaa112e5a041ba07e246c4021f8fa4685d043559`. Post-merge `main` CI run #52646935253 also passed (414 tests).
+
+
+- **2026-12-30:** Reconciled two stale documentation checklist items: the architecture baseline already had the correct active repository owner and a clearly historical status/header. Marked those verified items complete; no runtime code or production configuration changed. Pending documentation-only PR validation.
