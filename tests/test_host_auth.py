@@ -352,3 +352,52 @@ def test_hmac_issuer_rejects_long_lifetime_and_naive_clock():
     )
     with pytest.raises(HostActorAssertionIssuanceError, match="timezone-aware"):
         issuer.issue(actor_identity=IDENTITY, project_id="talesmith", authentication_method="oidc")
+
+
+
+from pawn_storage.host_auth_security import (
+    TrustedHostActorSecurity,
+    build_trusted_host_actor_security,
+)
+
+
+def test_security_factory_builds_matched_issuer_and_single_use_authenticator():
+    keys = {"factory-key": HMAC_KEY}
+    resolver = type("Resolver", (), {"get_key": lambda self, key_id: keys.get(key_id)})()
+    guard = ReplayGuard()
+    security = build_trusted_host_actor_security(
+        key_resolver=resolver,
+        replay_guard=guard,
+        key_id="factory-key",
+        host_issuer="https://trusted-host.example",
+        audience="pawn-storage",
+        assertion_lifetime=timedelta(minutes=1),
+        max_assertion_lifetime=timedelta(minutes=2),
+        clock=lambda: NOW,
+    )
+    assert isinstance(security, TrustedHostActorSecurity)
+    assertion_value = security.issuer.issue(
+        actor_identity=IDENTITY,
+        project_id="talesmith",
+        authentication_method="oidc",
+    )
+    authenticated = security.authenticator.authenticate(
+        assertion_value, project_id="talesmith", at=NOW
+    )
+    assert authenticated.actor_identity == IDENTITY
+    with pytest.raises(HostActorAuthenticationError, match="proof"):
+        security.authenticator.authenticate(assertion_value, project_id="talesmith", at=NOW)
+
+
+def test_security_factory_rejects_issuer_lifetime_longer_than_verifier_policy():
+    resolver = type("Resolver", (), {"get_key": lambda self, key_id: HMAC_KEY})()
+    with pytest.raises(ValueError, match="must not exceed"):
+        build_trusted_host_actor_security(
+            key_resolver=resolver,
+            replay_guard=ReplayGuard(),
+            key_id="factory-key",
+            host_issuer="issuer",
+            audience="pawn-storage",
+            assertion_lifetime=timedelta(minutes=3),
+            max_assertion_lifetime=timedelta(minutes=2),
+        )
