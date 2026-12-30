@@ -134,9 +134,13 @@ class MemoryRecordStore:
         self.blob_sha = None
         self.fail_after_create = False
         self.fail_before_create = False
+        self.fail_load_once = False
         self.loads = 0
     def load(self):
         self.loads += 1
+        if self.fail_load_once:
+            self.fail_load_once = False
+            raise RuntimeError("registry read-back unavailable")
         if self.record is None:
             return None
         from types import SimpleNamespace
@@ -589,5 +593,28 @@ def test_preview_upload_fails_closed_when_readback_is_unavailable_after_provider
     reservation = quota.stored.ledger.reservations[0]
     assert reservation.status is QuotaReservationStatus.RECONCILIATION_REQUIRED
     assert reservation.size_bytes == len(b"original") + len(b"preview")
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="unresolved quota reservation"):
+        upload(coordinator, snapshot)
+
+
+
+def test_registry_acknowledgement_loss_with_unavailable_readback_keeps_quota_reserved():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    records.fail_after_create = True
+    records.fail_load_once = True
+
+    with pytest.raises(
+        AssetUploadReconciliationRequiredError,
+        match="registry write outcome and read-back are inconclusive",
+    ):
+        upload(coordinator, snapshot)
+
+    assert records.record is not None
+    assert records.loads == 1
+    assert len(binary.objects) == 2
+    reservation = quota.stored.ledger.reservations[0]
+    assert reservation.status is QuotaReservationStatus.RECONCILIATION_REQUIRED
+    assert reservation.size_bytes == len(b"original") + len(b"preview")
+    assert quota.stored.ledger.reserved_bytes == len(b"original") + len(b"preview")
     with pytest.raises(AssetUploadReconciliationRequiredError, match="unresolved quota reservation"):
         upload(coordinator, snapshot)
