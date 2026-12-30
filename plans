@@ -18,7 +18,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 
 ## Current progress snapshot
 
-**Checklist progress: 76%** — 104 of 140 items complete, 6 partially complete (counted as half), and 30 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
+**Checklist progress: 77%** — 105 of 140 items complete, 6 partially complete (counted as half), and 29 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
 
 ## 2. Approved decisions
 
@@ -172,7 +172,7 @@ Not confirmed as implemented end-to-end on current main:
 - [x] Corrected the repository-owner example in `docs/architecture/architecture-baseline.md`; it now identifies `AsarTezpuri/pawn-storage` and labels the document as a historical architecture baseline.
 - [x] Updated the architecture-baseline header to state its historical status, original date and pointer to the live `plans` tracker; it no longer implies the main branch is still on the original draft branch.
 - [x] Verified README, mutation queue implementation and architecture documentation consistently state that process-local serialization is not distributed locking; initial deployment requires one authoritative writer per project.
-- [ ] Ensure completed capability claims are backed by code/tests on main, not only architecture documentation.
+- [x] Audited README capability claims against implementation modules and focused tests on `main`; qualified lifecycle recovery wording to distinguish the durable checkpoint baseline and tested failure paths from full recovery/production readiness.
 - [x] Added `docs/architecture/package-map.md` and linked it from README to document the current package modules and responsibility boundaries.
 
 ## 7. Completion definitions
@@ -283,3 +283,6 @@ Not confirmed as implemented end-to-end on current main:
 
 
 - **2026-12-30:** PR #45 merged after exact-head CI run #52652427930 passed (421 tests). Removed the final two `TS-assets`-specific validation messages from reusable `registry.py` and `lifecycle_evidence.py`, replacing them with generic canonical Asset ID wording. Added `BulkManifestBinding` validation tests and updated registry regression coverage. Squash merge: `41909c60f022a5164aba04d5692c138165d1abd7c0bd8226d0de81018c9e865e`. Post-merge `main` CI run #52652567703 also passed (421 tests). Project-isolation/source-hardcoding audit is now complete across all 37 source modules.
+
+
+- **2026-12-30:** Reconciled README capability language with the verified implementation/test boundary. Lifecycle coordination is now described as durable checkpointing with selected tested recovery paths, not an unqualified promise of complete recovery. Audited the listed implemented capabilities against source modules and focused test suites on `main`; full lifecycle recovery, production wiring and integration gates remain explicitly open. Marked the capability-claim evidence checklist complete.
