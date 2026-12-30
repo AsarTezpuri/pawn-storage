@@ -18,7 +18,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 
 ## Current progress snapshot
 
-**Checklist progress: 77%** — 105 of 140 items complete, 6 partially complete (counted as half), and 29 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
+**Checklist progress: 78%** — 106 of 140 items complete, 7 partially complete (counted as half), and 27 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
 
 ## 2. Approved decisions
 
@@ -122,7 +122,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Focused missing/invalid/expired/cross-project actor-authentication tests and coordinator project-scope/expiry checks added; PR #14 also tests rejected creator approval and dependency-blocked permanent deletion before provider side effects.
 - [x] Preview-side create failure, original-object create timeout after destination acceptance, original-source delete timeout resolved by exact absence proof, and preview-source delete failure after the original move are tested. Unresolved partial outcomes block automatic replay and keep the registry unchanged.
 - [x] Test registry CAS conflict, remote-write acknowledgement loss, read-back outage and audit append uncertainty: exact registry read-back confirms a committed write; inconclusive write/read-back persists `reconciliation_required`; audit uncertainty remains at `registry_committed` and retries only the stable idempotent audit append.
-- [x] Test lifecycle checkpoint write acknowledgement loss combined with read-back outage at `remote_verified`, `registry_committed` and `audit_committed`: classify uncertainty as reconciliation-required; retry resumes from the persisted checkpoint without repeating binary moves/deletes and preserves one audit event.
+- [x] Test lifecycle checkpoint write acknowledgement loss combined with read-back outage at `remote_started`, `remote_verified`, `registry_committed` and `audit_committed`, plus `PREPARED` envelope-create acknowledgement loss with exact read-back and read-back outage: classify uncertainty as reconciliation-required; retry resumes from the persisted phase without repeating binary moves/deletes and preserves one audit event.
 - [x] Test concurrent same-operation replay under the process-local single-writer boundary: two simultaneous callers serialize, reuse one completed envelope, and produce one binary lifecycle and one audit event.
 - [x] Test concurrent distinct operation IDs targeting the same asset revision: exactly one wins; the other fails the revision check before any additional provider side effects. Multi-host locking remains out of scope.
 - [x] Test permanent-delete replay with a changed creator-approval payload: the fingerprint mismatch is rejected without repeating deletion or audit.
@@ -141,7 +141,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 ### Regression, audit and release gate
 - [ ] Run complete test suite and CI on final candidate commit.
 - [ ] Review type/API contracts, error paths, logs and secret handling.
-- [ ] Verify recovery from every persisted checkpoint.
+- [x] Verify acknowledgement-loss/read-back recovery at every persisted lifecycle phase: `PREPARED`, `REMOTE_STARTED`, `REMOTE_VERIFIED`, `REGISTRY_COMMITTED`, and `AUDIT_COMMITTED`; reconciliation-required states remain deliberately blocked.
 - [~] Quota admission carries forward committed uploads newer than the supplied inventory snapshot, preventing stale inventory scans from freeing already-consumed quota. Broader concurrent upload stress/failure-injection coverage remains open.
 - [x] Verified project isolation across project registration, trusted-host resolution, upload/lifecycle adapter bindings, quota/counter scope and registry-bound retrieval. Retrieval now checks project code and configured path roots before binary reads; a scan of all 37 source modules found and removed the last two project-specific validation messages (PRs #44–#45).
 - [ ] Reconcile docs and this checklist with merged implementation.
@@ -180,7 +180,7 @@ Not confirmed as implemented end-to-end on current main:
 ### Functional end-to-end completion
 - [~] Engine-level upload and retrieval paths are implemented and integrity-verified. Upload failure recovery is conservative/manual; TaleSmith host integration remains open.
 - [x] Registry, quota and Asset ID allocation are joined in the engine upload coordinator with create-only binary writes, exact read-back, project-bound paths and conservative reconciliation.
-- [ ] Lifecycle coordinator executes and recovers the full checkpoint sequence.
+- [~] Lifecycle coordinator executes the full checkpoint sequence and recovers acknowledgement-loss/read-back uncertainty at every persisted phase. Ambiguous binary provider outcomes and broader operational recovery remain conservative/manual.
 - [ ] Authentication, creator approval and dependency rules enforced at trusted host.
 - [ ] Audit events immutable and replay-safe.
 - [ ] Automated end-to-end and failure-injection tests pass.
@@ -291,3 +291,6 @@ Not confirmed as implemented end-to-end on current main:
 - **2026-12-30:** PR #46 merged after exact-head CI run #52652741748 passed (421 tests). Reconciled README implementation claims with verified code/test coverage and clarified that lifecycle coordination has durable checkpoints plus selected tested recovery paths; full recovery and production readiness remain open. Marked the capability-claim evidence audit complete. Squash merge: `f60387773f147d9f8a4379f7df015e3e05e2da070fd3c000978a71917f1f605e`. Post-merge `main` CI pending visibility.
 
 - **2026-12-30:** PR #47 merged after exact-head CI run #52652942467 passed (422 tests). Added explicit retrieval regressions proving a foreign project-code Asset ID is rejected before record resolution and a registry path outside the configured project roots is rejected before binary reads. These are additional defense-in-depth tests; project-isolation audit was already marked complete after PRs #44–#45. Squash merge: `674edc8d9c6497668aac274a3916b9e2a4129d6f84c5c5a0b9313c4d375823f2`. Post-merge `main` CI run #52653008864 was queued at the time of this update; do not count it as verified yet. No runtime code, credentials, production initialization or live provider writes changed.
+
+
+- **2026-12-30:** PR #48 merged after exact-head CI run #52653125672 passed (425 tests). Hardened ambiguous initial `PREPARED` envelope creation with exact read-back reconciliation and fail-closed classification when read-back is unavailable. Expanded checkpoint acknowledgement-loss recovery coverage to `REMOTE_STARTED`; together with existing tests, every persisted phase (`PREPARED`, `REMOTE_STARTED`, `REMOTE_VERIFIED`, `REGISTRY_COMMITTED`, `AUDIT_COMMITTED`) now has recovery coverage. Binary provider ambiguity and operational recovery remain open. Squash merge: `4505182606c51f80c9cc2f900e224e4e78808dafb73b50804bab5c8a75e273df`. Post-merge `main` CI pending visibility.
