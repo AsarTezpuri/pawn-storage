@@ -31,7 +31,8 @@ from .dependency_graph import (
 from .lifecycle import (
     AssetCreatorApprovalError, AssetDependencyCheckError, AssetLifecycleConflictError, AssetLifecycleCoordinator, AssetLifecycleReceipt,
     AssetLifecycleReconciliationRequiredError, AssetProjectMismatchError,
-    AssetRecordNotFoundError, InvalidAssetTransitionError, transition_asset_record,
+    AssetRecordNotFoundError as AssetLifecycleRecordNotFoundError,
+    InvalidAssetTransitionError, transition_asset_record,
 )
 from .lifecycle_audit import record_lifecycle_audit
 from .lifecycle_operation import (
@@ -112,7 +113,7 @@ __all__ = [
     "GitHubContentsHostAssertionReplayGuard",
     "AssetCreatorApprovalError", "AssetDependencyCheckError", "AssetLifecycleConflictError", "AssetLifecycleCoordinator", "AssetLifecycleReceipt",
     "AssetLifecycleReconciliationRequiredError", "AssetProjectMismatchError",
-    "AssetRecordNotFoundError", "InvalidAssetTransitionError", "transition_asset_record",
+    "AssetLifecycleRecordNotFoundError", "InvalidAssetTransitionError", "transition_asset_record",
     "OperationEnvelope", "OperationStatus", "StoredOperationEnvelope",
     "EvidenceState", "ReconciliationEvidence", "ReconciliationDecision", "assess_reconciliation",
     "GitHubContentsOperationEnvelopeStore", "calculate_lifecycle_request_fingerprint",
