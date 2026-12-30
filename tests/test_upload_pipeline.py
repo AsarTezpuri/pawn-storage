@@ -41,7 +41,11 @@ class MemoryQuotaStore:
         self.version = 0
         self.fail_before_update = False
         self.fail_after_update = False
+        self.fail_load_once = False
     def load(self):
+        if self.fail_load_once:
+            self.fail_load_once = False
+            raise RuntimeError("quota ledger read-back unavailable")
         return self.stored
     def create(self, ledger, *, message):
         assert self.stored is None
@@ -135,6 +139,7 @@ class MemoryRecordStore:
         self.fail_after_create = False
         self.fail_before_create = False
         self.fail_load_once = False
+        self.after_create = None
         self.loads = 0
     def load(self):
         self.loads += 1
@@ -152,6 +157,8 @@ class MemoryRecordStore:
             raise RuntimeError("record already exists")
         self.record = record
         self.blob_sha = "record-blob-1"
+        if self.after_create is not None:
+            self.after_create()
         if self.fail_after_create:
             raise RuntimeError("registry acknowledgement lost")
         return self.blob_sha
@@ -614,6 +621,27 @@ def test_registry_acknowledgement_loss_with_unavailable_readback_keeps_quota_res
     assert len(binary.objects) == 2
     reservation = quota.stored.ledger.reservations[0]
     assert reservation.status is QuotaReservationStatus.RECONCILIATION_REQUIRED
+    assert reservation.size_bytes == len(b"original") + len(b"preview")
+    assert quota.stored.ledger.reserved_bytes == len(b"original") + len(b"preview")
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="unresolved quota reservation"):
+        upload(coordinator, snapshot)
+
+
+
+def test_quota_settlement_readback_outage_keeps_committed_upload_reserved():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    records.after_create = lambda: setattr(quota, "fail_load_once", True)
+
+    with pytest.raises(
+        AssetUploadReconciliationRequiredError,
+        match="registry record and binaries are verified but quota settlement is unconfirmed",
+    ):
+        upload(coordinator, snapshot)
+
+    assert records.record is not None
+    assert len(binary.objects) == 2
+    reservation = quota.stored.ledger.reservations[0]
+    assert reservation.status is QuotaReservationStatus.RESERVED
     assert reservation.size_bytes == len(b"original") + len(b"preview")
     assert quota.stored.ledger.reserved_bytes == len(b"original") + len(b"preview")
     with pytest.raises(AssetUploadReconciliationRequiredError, match="unresolved quota reservation"):
