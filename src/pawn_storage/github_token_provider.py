@@ -28,6 +28,6 @@ class CallbackGitHubTokenProvider:
             return None
         if not isinstance(token, str) or not token.strip():
             return None
-        if any(character in token for character in "\\r\\n"):
+        if any(character in token for character in "\r\n"):
             return None
         return token.strip()
