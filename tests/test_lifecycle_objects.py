@@ -20,6 +20,7 @@ def git_blob_sha(content):
 class ScriptedGitHubTransport:
     def __init__(self):
         self.objects = {}
+        self.fail_after_put_once = False
 
     def request(self, method, url, *, json=None):
         parts = urlsplit(url)
@@ -41,6 +42,9 @@ class ScriptedGitHubTransport:
             if path in self.objects:
                 raise ContentsHTTPError(422)
             self.objects[path] = base64.b64decode(json["content"])
+            if self.fail_after_put_once:
+                self.fail_after_put_once = False
+                raise TimeoutError("simulated lost acknowledgement after provider commit")
             return {"content": {"sha": git_blob_sha(self.objects[path])}}
         if method == "DELETE":
             if path not in self.objects:
@@ -83,6 +87,28 @@ def test_move_copies_verifies_and_removes_source():
     assert store.read("trash/assets/source.webp") == payload
     with pytest.raises(BinaryObjectNotFoundError):
         store.inspect("assets/source.webp")
+
+
+def test_move_recovers_destination_create_acknowledgement_loss_from_exact_readback():
+    store, transport = make_store()
+    payload = b"recover-destination-create-ack-loss"
+    digest = hashlib.sha256(payload).hexdigest()
+    store.create("assets/source.webp", payload, message="upload")
+    transport.fail_after_put_once = True
+    executor = LifecycleObjectExecutor(store)
+
+    evidence = executor.move(
+        role="original", source_path="assets/source.webp",
+        destination_path="trash/assets/source.webp",
+        expected_size=len(payload), expected_sha256=digest,
+        operation_id="lifecycle-op-0001", at=NOW,
+    )
+
+    assert evidence.result == "present_verified"
+    assert store.read("trash/assets/source.webp") == payload
+    with pytest.raises(BinaryObjectNotFoundError):
+        store.inspect("assets/source.webp")
+    assert list(transport.objects) == ["trash/assets/source.webp"]
 
 
 def test_move_replay_reconciles_existing_destination_and_absent_source():
