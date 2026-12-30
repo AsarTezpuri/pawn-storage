@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import threading
 
 import pytest
 
@@ -11,6 +12,8 @@ from pawn_storage.quota_persistence import (
     QuotaLedgerConflictError, QuotaLedgerRemoteError,
 )
 from pawn_storage.quota_reservations import QuotaReservationLedger, QuotaReservationStatus
+from pawn_storage.mutation_queue import ProjectMutationQueue
+from pawn_storage.quota import QuotaPolicy
 
 
 NOW = datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc)
@@ -168,6 +171,66 @@ def test_conflict_reloads_and_retries_with_latest_ledger():
     result = app.admit("after-conflict", 20, snapshot=snapshot(), now=NOW)
     assert result.reservation.operation_id == "after-conflict"
     assert store.ledger.reserved_bytes == 20
+
+
+class ReusableProjectQueueGuard:
+    def __init__(self, queue, project_id):
+        self.queue = queue
+        self.project_id = project_id
+        self.local = threading.local()
+
+    def __enter__(self):
+        lease = self.queue.hold(self.project_id)
+        lease.__enter__()
+        stack = getattr(self.local, "leases", [])
+        stack.append(lease)
+        self.local.leases = stack
+        return lease
+
+    def __exit__(self, exc_type, exc, tb):
+        lease = self.local.leases.pop()
+        return lease.__exit__(exc_type, exc, tb)
+
+
+def test_concurrent_quota_admissions_serialize_and_preserve_exact_hard_limit():
+    store = MemoryStore()
+    queue = ProjectMutationQueue()
+    guard = ReusableProjectQueueGuard(queue, "project-a")
+    app = QuotaAdmissionService(
+        store,
+        mutation_guard=guard,
+        policy=QuotaPolicy(200, (175, 190)),
+    )
+    measured = snapshot(active=80)
+    start = threading.Barrier(3)
+    results = []
+    errors = []
+
+    def reserve(operation_id):
+        start.wait(timeout=5)
+        try:
+            results.append(app.admit(operation_id, 60, snapshot=measured, now=NOW))
+        except Exception as exc:
+            errors.append(exc)
+
+    workers = [
+        threading.Thread(target=reserve, args=("concurrent-upload-a",)),
+        threading.Thread(target=reserve, args=("concurrent-upload-b",)),
+    ]
+    for worker in workers:
+        worker.start()
+    start.wait(timeout=5)
+    for worker in workers:
+        worker.join(timeout=10)
+
+    assert all(not worker.is_alive() for worker in workers)
+    assert errors == []
+    assert sorted(result.projected_usage_bytes for result in results) == [140, 200]
+    assert store.ledger is not None
+    assert store.ledger.reserved_bytes == 120
+    assert {
+        item.operation_id for item in store.ledger.reservations
+    } == {"concurrent-upload-a", "concurrent-upload-b"}
 
 
 def test_retry_exhaustion_is_typed_and_queue_guard_is_used():
