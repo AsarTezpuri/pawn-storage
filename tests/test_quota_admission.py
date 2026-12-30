@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import threading
 
@@ -399,9 +400,7 @@ def test_ten_concurrent_quota_admissions_never_oversubscribe_hard_limit():
         except QuotaExceededError:
             return None
 
-    with __import__("concurrent.futures").futures.ThreadPoolExecutor(
-        max_workers=workers
-    ) as executor:
+    with ThreadPoolExecutor(max_workers=workers) as executor:
         results = list(executor.map(reserve, range(workers)))
 
     admitted = [result for result in results if result is not None]
