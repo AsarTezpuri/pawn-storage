@@ -278,7 +278,7 @@ def test_full_trash_flow_persists_checkpoints_and_commits_audit():
         (OperationStatus.REGISTRY_COMMITTED, AssetStatus.TRASH, 0, 2),
         (OperationStatus.AUDIT_COMMITTED, AssetStatus.TRASH, 1, 2),
     ],
-    ids=("remote-verified", "registry-committed", "audit-committed"),
+    ids=("remote-started", "remote-verified", "registry-committed", "audit-committed"),
 )
 def test_uncertain_checkpoint_recovers_without_repeating_binary_operations(
     checkpoint, record_status_after_failure, audit_events_after_failure, binary_calls_after_failure,
