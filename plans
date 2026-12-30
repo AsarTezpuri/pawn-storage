@@ -18,7 +18,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 
 ## Current progress snapshot
 
-**Checklist progress: 76%** — 103 of 140 items complete, 6 partially complete (counted as half), and 31 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
+**Checklist progress: 76%** — 104 of 140 items complete, 6 partially complete (counted as half), and 30 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
 
 ## 2. Approved decisions
 
@@ -143,7 +143,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [ ] Review type/API contracts, error paths, logs and secret handling.
 - [ ] Verify recovery from every persisted checkpoint.
 - [~] Quota admission carries forward committed uploads newer than the supplied inventory snapshot, preventing stale inventory scans from freeing already-consumed quota. Broader concurrent upload stress/failure-injection coverage remains open.
-- [ ] Verify project isolation and no TaleSmith-specific hardcoding in reusable modules.
+- [x] Verified project isolation across project registration, trusted-host resolution, upload/lifecycle adapter bindings, quota/counter scope and registry-bound retrieval. Retrieval now checks project code and configured path roots before binary reads; a scan of all 37 source modules found and removed the last two project-specific validation messages (PRs #44–#45).
 - [ ] Reconcile docs and this checklist with merged implementation.
 - [ ] Declare functional completion only when all required functional gates are green.
 - [ ] Record production blockers separately; do not waive safety gates.
@@ -280,3 +280,6 @@ Not confirmed as implemented end-to-end on current main:
 
 
 - **2026-12-30:** Confirmed post-merge `main` CI for PR #44: run #52652151497 passed all 417 tests on merge commit `b5db625b1bf2ef05d9bf0207c6f97a3dbb1d586b222945fa39c74066847fb311`. This main commit includes the preceding PR #43 documentation merge as well; GitHub did not surface a separate push-triggered workflow for the PR #43 merge commit.
+
+
+- **2026-12-30:** PR #45 merged after exact-head CI run #52652427930 passed (421 tests). Removed the final two `TS-assets`-specific validation messages from reusable `registry.py` and `lifecycle_evidence.py`, replacing them with generic canonical Asset ID wording. Added `BulkManifestBinding` validation tests and updated registry regression coverage. Squash merge: `41909c60f022a5164aba04d5692c138165d1abd7c0bd8226d0de81018c9e865e`. Project-isolation/source-hardcoding audit is now complete across all 37 source modules; post-merge `main` CI pending visibility.
