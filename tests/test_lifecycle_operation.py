@@ -885,6 +885,24 @@ def test_original_source_delete_timeout_after_acceptance_recovers_from_exact_abs
     assert len(audit.events) == 1
 
 
+def test_preview_source_delete_timeout_after_acceptance_recovers_from_exact_absence():
+    service, records, backend, envelopes, audit, _ = make_service()
+    backend.timeout_after_delete_path = "previews/scene.webp"
+
+    result = run(service)
+
+    assert result.status is OperationStatus.AUDIT_COMMITTED
+    assert records.record.status is AssetStatus.TRASH
+    assert backend.values["trash/original/ts-th.fu.mo.ni-bg-img-2912.0001"] == b"data"
+    assert backend.values["trash/preview/ts-th.fu.mo.ni-bg-img-2912.0001"] == b"prv"
+    assert "assets/scene.webp" not in backend.values
+    assert "previews/scene.webp" not in backend.values
+    assert len(backend.create_calls) == 2
+    assert backend.delete_calls == ["assets/scene.webp", "previews/scene.webp"]
+    assert envelopes.load("lifecycle-op-0001").envelope.status is OperationStatus.AUDIT_COMMITTED
+    assert len(audit.events) == 1
+
+
 def test_preview_source_delete_failure_preserves_partial_original_preview_evidence():
     service, records, backend, envelopes, audit, _ = make_service()
     backend.fail_delete_path = "previews/scene.webp"
