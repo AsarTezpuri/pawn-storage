@@ -190,7 +190,7 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Secure credential provisioning/rotation and least-privilege permissions verified.
 - [ ] Actual provider behaviour and conditional operations validated in controlled environment.
 - [ ] Single-writer deployment and lease lifecycle operationally enforced.
-- [ ] Monitoring, backup/recovery and incident procedures documented and tested.
+- [ ] Monitoring, backup/recovery and incident procedures documented and tested. GitHub commit history provides version history, but an independent backup destination plus export/restore procedure has not yet been implemented or tested; do not treat repository history alone as a verified backup.
 - [ ] Production initialization explicitly reviewed and authorized.
 
 ### Multi-host completion — separate future scope
@@ -199,6 +199,7 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Multi-host failure-injection tests pass.
 
 ## 8. Change log
+- **2026-12-30:** PR #68 merged after exact-head CI run #52675178671 passed (444 tests). Clarified that `TS-assets` is the current TaleSmith-owned asset repository, not an engine dependency; TaleSmith's installer must create and register each user's independent project asset repository, so recipients do not manually fork or edit the original. Also clarified which trusted-host interfaces exist and which deployment-specific identity/secret/replay integrations remain pending. Squash merge: `26236b564b051a1f57d307eeb9e8705a23e8738f656cf93db7f963018b581cf8`.
 - **2026-12-30:** PR #67 merged after exact-head CI run #52674958141 passed (444 tests); post-merge `main` CI run #52675033506 also passed (444 tests). Added original and preview upload failure-injection cases where the provider commits an object but read-back is unavailable. The coordinator leaves the logical quota reservation in reconciliation-required state, does not commit a registry record, and blocks automatic replay. Squash merge: `11aa80f6f9c1077e9e90938985c614a3615778cf22521ca7eb2d3cacd6ee0800`.
 - **2026-12-30:** PR #66 merged after exact-head CI run #52674714918 passed (442 tests); post-merge `main` CI run #52674783749 also passed (442 tests). Added two lifecycle failure-injection cases: destination create committed but read-back unavailable, and delete committed but exact-absence read-back unavailable. Both assert fail-closed behaviour rather than falsely reporting success. Squash merge: `c420b0523c0c44ec041525068a21c2f460840de284f26bec8e276b5eba0d2d22`.
 - **2026-12-30:** PR #65 merged after exact-head CI run #52674427708 passed (440 tests); post-merge `main` CI run #52674486842 also passed (440 tests). Fixed a package-level API collision where the retrieval `AssetRecordNotFoundError` import overwrote the distinct lifecycle error. Preserved the retrieval name and exported the lifecycle type as `AssetLifecycleRecordNotFoundError`; regression test verifies both exports and their uniqueness. Squash merge: `f81baade98798cf2687f967f146248615ece45e57df5496ac052eba7aeb171aa`.
