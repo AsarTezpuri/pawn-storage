@@ -1,12 +1,14 @@
 from email.message import Message
 from io import BytesIO
 from urllib.error import HTTPError, URLError
+from urllib.request import Request
 
 import pytest
 
 from pawn_storage.github_transport import (
     ContentsTransportError,
     GitHubContentsHTTPTransport,
+    _RejectRedirects,
 )
 from pawn_storage.persistence import ContentsHTTPError
 
@@ -153,3 +155,17 @@ def test_empty_success_response_returns_empty_mapping():
     transport = GitHubContentsHTTPTransport(lambda: "token", opener=FakeOpener(b""))
 
     assert transport.request("DELETE", URL) == {}
+
+
+
+def test_default_transport_installs_redirect_rejection_handler():
+    transport = GitHubContentsHTTPTransport(lambda: "runtime-secret")
+    assert any(isinstance(handler, _RejectRedirects) for handler in transport.opener.handlers)
+
+    request = Request(URL)
+    redirected = _RejectRedirects().redirect_request(
+        request, None, 302, "Found",
+        {"Location": "https://attacker.invalid/collect"},
+        "https://attacker.invalid/collect",
+    )
+    assert redirected is None
