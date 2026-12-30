@@ -70,6 +70,7 @@ class VerifiedAssetRetrievalService:
         if (
             not isinstance(project_code, str)
             or not project_code
+            or not project_code.isascii()
             or not project_code.isalnum()
             or project_code != project_code.lower()
         ):
