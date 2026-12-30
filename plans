@@ -286,3 +286,6 @@ Not confirmed as implemented end-to-end on current main:
 
 
 - **2026-12-30:** Reconciled README capability language with the verified implementation/test boundary. Lifecycle coordination is now described as durable checkpointing with selected tested recovery paths, not an unqualified promise of complete recovery. Audited the listed implemented capabilities against source modules and focused test suites on `main`; full lifecycle recovery, production wiring and integration gates remain explicitly open. Marked the capability-claim evidence checklist complete.
+
+
+- **2026-12-30:** PR #46 merged after exact-head CI run #52652741748 passed (421 tests). Reconciled README implementation claims with verified code/test coverage and clarified that lifecycle coordination has durable checkpoints plus selected tested recovery paths; full recovery and production readiness remain open. Marked the capability-claim evidence audit complete. Squash merge: `f60387773f147d9f8a4379f7df015e3e05e2da070fd3c000978a71917f1f605e`. Post-merge `main` CI pending visibility.
