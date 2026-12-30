@@ -1,10 +1,6 @@
 name: Extract uploaded source archive
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/extract-archive.yml
   workflow_dispatch:
 
 permissions:
