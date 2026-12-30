@@ -98,6 +98,7 @@ class MemoryBinaryStore:
         self.objects = {}
         self.fail_after_create_path = None
         self.fail_before_create_path = None
+        self.fail_inspect_path_once = None
         self.calls = []
     def create(self, path, content, *, message):
         self.calls.append(("create", path))
@@ -111,6 +112,9 @@ class MemoryBinaryStore:
         return self.inspect(path)
     def inspect(self, path):
         self.calls.append(("inspect", path))
+        if path == self.fail_inspect_path_once:
+            self.fail_inspect_path_once = None
+            raise BinaryObjectRemoteError("simulated provider read-back outage")
         if path not in self.objects:
             raise BinaryObjectNotFoundError(path)
         content = self.objects[path]
@@ -549,3 +553,41 @@ def test_concurrent_distinct_uploads_serialize_quota_asset_ids_and_registry_comm
     assert all(item.status is QuotaReservationStatus.COMMITTED for item in reservations)
     assert quota.stored.ledger.reserved_bytes == 0
     assert queue._projects == {}
+
+
+
+def test_original_upload_fails_closed_when_readback_is_unavailable_after_provider_commit():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    path = "assets/ts-th.fu.mo.ni-bg-img-2912.0001.bin"
+    binary.fail_after_create_path = path
+    binary.fail_inspect_path_once = path
+
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="uncertain or partial outcome"):
+        upload(coordinator, snapshot, preview=None)
+
+    assert binary.objects[path] == b"original"
+    assert records.record is None
+    reservation = quota.stored.ledger.reservations[0]
+    assert reservation.status is QuotaReservationStatus.RECONCILIATION_REQUIRED
+    assert reservation.size_bytes == len(b"original")
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="unresolved quota reservation"):
+        upload(coordinator, snapshot, preview=None)
+
+
+def test_preview_upload_fails_closed_when_readback_is_unavailable_after_provider_commit():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    path = "previews/ts-th.fu.mo.ni-bg-img-2912.0001.jpg"
+    binary.fail_after_create_path = path
+    binary.fail_inspect_path_once = path
+
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="uncertain or partial outcome"):
+        upload(coordinator, snapshot)
+
+    assert binary.objects["assets/ts-th.fu.mo.ni-bg-img-2912.0001.bin"] == b"original"
+    assert binary.objects[path] == b"preview"
+    assert records.record is None
+    reservation = quota.stored.ledger.reservations[0]
+    assert reservation.status is QuotaReservationStatus.RECONCILIATION_REQUIRED
+    assert reservation.size_bytes == len(b"original") + len(b"preview")
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="unresolved quota reservation"):
+        upload(coordinator, snapshot)
