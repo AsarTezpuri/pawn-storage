@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import threading
 
@@ -163,7 +163,7 @@ def make_registration(limit=800_000_000, status=ProjectStatus.ACTIVE):
     )
 
 
-def make_coordinator(*, limit=800_000_000, registration=None, mutation_guard=None):
+def make_coordinator(*, limit=800_000_000, registration=None, mutation_guard=None, record_store_resolver=None):
     registration = registration or make_registration(limit=limit)
     quota_store = MemoryQuotaStore()
     counter_store = MemoryCounterStore()
@@ -177,7 +177,7 @@ def make_coordinator(*, limit=800_000_000, registration=None, mutation_guard=Non
         allocator=AssetIdAllocator(counter_store),
         quota_admission=admission,
         binary_store=binary,
-        record_store_resolver=lambda asset_id: record_store,
+        record_store_resolver=record_store_resolver or (lambda asset_id: record_store),
         binary_path_resolver=lambda asset_id, role: (
             f"assets/{asset_id}.bin" if role == "original"
             else f"previews/{asset_id}.jpg"
@@ -484,4 +484,68 @@ def test_concurrent_same_operation_upload_holds_one_lease_across_entire_workflow
     assert records.record == successes[0].record
     reservation = quota.stored.ledger.reservations[0]
     assert reservation.status is QuotaReservationStatus.COMMITTED
+    assert queue._projects == {}
+
+
+
+def test_concurrent_distinct_uploads_serialize_quota_asset_ids_and_registry_commits():
+    queue = ProjectMutationQueue()
+    guard = queue.guard("talesmith")
+    stores = {}
+
+    def resolve_record_store(asset_id):
+        store = MemoryRecordStore()
+        store.path = f"registry/assets/{asset_id}.json"
+        stores[asset_id] = store
+        return store
+
+    coordinator, quota, counters, binary, _, _ = make_coordinator(
+        mutation_guard=guard,
+        record_store_resolver=resolve_record_store,
+    )
+    snapshot = MeasuredUsageSnapshot(
+        100, 50, 25, "inventory-before-concurrent-uploads", NOW - timedelta(minutes=1),
+    )
+    barrier = threading.Barrier(5)
+    receipts = []
+    failures = []
+
+    def run_upload(index):
+        barrier.wait(timeout=3)
+        try:
+            receipts.append(coordinator.upload(
+                f"upload-op-{index}",
+                scope=AssetScope("story", "th.fu.mo.ni"),
+                purpose_code="bg", file_type_code="img",
+                original_filename=f"scene-{index}.webp",
+                stored_filename="scene.bin",
+                mime_type="image/webp", extension=".webp",
+                original_content=f"original-{index}".encode(),
+                snapshot=snapshot, message=f"upload scene {index}",
+            ))
+        except Exception as exc:
+            failures.append(exc)
+
+    workers = [threading.Thread(target=run_upload, args=(index,)) for index in range(4)]
+    for worker in workers:
+        worker.start()
+    barrier.wait(timeout=3)
+    for worker in workers:
+        worker.join(timeout=5)
+
+    assert all(not worker.is_alive() for worker in workers)
+    assert failures == []
+    assert len(receipts) == 4
+    asset_ids = {receipt.record.asset_id for receipt in receipts}
+    assert len(asset_ids) == 4
+    assert len(counters.states) == 1
+    counter_state = next(iter(counters.states.values())).state
+    assert counter_state.next_serial == 5
+    assert len(binary.objects) == 4
+    assert set(stores) == asset_ids
+    assert all(store.record is not None for store in stores.values())
+    reservations = quota.stored.ledger.reservations
+    assert len(reservations) == 4
+    assert all(item.status is QuotaReservationStatus.COMMITTED for item in reservations)
+    assert quota.stored.ledger.reserved_bytes == 0
     assert queue._projects == {}
