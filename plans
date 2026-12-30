@@ -18,7 +18,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 
 ## Current progress snapshot
 
-**Checklist progress: 80%** — 108 of 140 items complete, 8 partially complete (counted as half), and 24 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
+**Checklist progress: 83%** — 112 of 140 items complete, 9 partially complete (counted as half), and 19 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
 
 ## 2. Approved decisions
 
@@ -136,17 +136,17 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Add registry-bound verified retrieval for original and optional preview bytes; validate project/asset identity and registry size/SHA-256. Trash retrieval requires explicit opt-in; permanently deleted assets are denied. PR #21 tests missing records/objects, cross-project records, invalid IDs, status gates and tampered bytes.
 - [ ] Connect TaleSmith to engine and TS-assets contracts using test/sandbox configuration.
 - [ ] Confirm quota, asset-ID, preview, dependency and lifecycle contract compatibility.
-- [ ] Keep production asset initialization and destructive live operations disabled.
+- [x] Keep production asset initialization and destructive live operations disabled; no production credentials, initialization or destructive live operations were used during this development pass.
 
 ### Regression, audit and release gate
-- [ ] Run complete test suite and CI on final candidate commit.
-- [ ] Review type/API contracts, error paths, logs and secret handling.
+- [x] Run complete test suite and CI on final candidate commit: PR #64 exact-head and post-merge `main` CI run #52673906511 both passed (439 tests).
+- [~] Review type/API contracts, error paths, logs and secret handling. Static review covered the core project-boundary, authentication, GitHub transport, lifecycle and upload modules; reviewed paths showed no direct environment credential reads, inline tokens, debug prints, `eval`/`exec` or subprocess use. Full host/API integration review remains pending.
 - [x] Verify acknowledgement-loss/read-back recovery at every persisted lifecycle phase: `PREPARED`, `REMOTE_STARTED`, `REMOTE_VERIFIED`, `REGISTRY_COMMITTED`, and `AUDIT_COMMITTED`; reconciliation-required states remain deliberately blocked.
-- [~] Quota admission carries forward committed uploads newer than the supplied inventory snapshot, preventing stale inventory scans from freeing already-consumed quota. PR #59 tests concurrent same-operation upload contention; PR #60 adds a four-way concurrent distinct-operation upload stress case covering unique Asset IDs, binary writes, per-asset registry records and committed quota reservations; PR #61 adds a ten-worker quota-admission boundary stress case (exactly eight 100 MB reservations admitted at the 800 MB limit). Broader failure-injection and sustained-load coverage remain open.
+- [~] Quota admission carries forward committed uploads newer than the supplied inventory snapshot, preventing stale inventory scans from freeing already-consumed quota. PR #59 tests concurrent same-operation upload contention; PR #60 adds a four-way concurrent distinct-operation upload stress case covering unique Asset IDs, binary writes, per-asset registry records and committed quota reservations; PR #61 adds a ten-worker quota-admission boundary stress case (exactly eight 100 MB reservations admitted at the 800 MB limit); PR #62 exhaustively tests all 27 remote/registry/audit evidence combinations. Broader failure-injection and sustained-load coverage remain open.
 - [x] Verified project isolation across project registration, trusted-host resolution, upload/lifecycle adapter bindings, quota/counter scope and registry-bound retrieval. Retrieval now checks project code and configured path roots before binary reads; a scan of all 37 source modules found and removed the last two project-specific validation messages (PRs #44–#45).
 - [x] Reconciled README, package map, upload/transport architecture notes and this checklist with the merged implementation; capability wording and release limitations match code/test evidence.
 - [ ] Declare functional completion only when all required functional gates are green.
-- [ ] Record production blockers separately; do not waive safety gates.
+- [x] Record production blockers separately; do not waive safety gates. Outstanding deployment, identity, credential, live-provider and TaleSmith integration gates are itemized below.
 
 ## 5. Missing implementation / explicit gates
 
@@ -165,7 +165,7 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] TaleSmith integration tests against TS-assets contracts.
 - [ ] Controlled live-repository validation of upload, read-back, conditional mutation and absence proof, only after host/security boundary is ready.
 - [ ] Production initialization and operational runbook.
-- [ ] Multi-host coordination, if required; out of scope for initial single-writer release.
+- [x] Multi-host coordination is explicitly deferred for the initial single-writer release; revisit only if deployment requires multiple writers.
 
 ## 6. Audit corrections / documentation follow-ups
 
@@ -199,6 +199,8 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Multi-host failure-injection tests pass.
 
 ## 8. Change log
+- **2026-12-30:** PR #64 merged after exact-head CI run #52673833596 passed (439 tests); post-merge `main` CI run #52673906511 also passed (439 tests). Removed the unintended `push` trigger from the archive-extraction workflow; it now runs only through explicit `workflow_dispatch`. This fixes the auxiliary workflow failure observed after PR #63, when a workflow-file update auto-started extraction without the optional archive ZIP. The normal pytest workflow remained green throughout. Squash merge: `d9e735390b979a92f4c2393badb64456ec42844dfd767c572bd300da2cec381e`.
+- **2026-12-30:** PR #63 merged after exact-head CI run #52673592834 passed (439 tests). Hardened archive extraction by rejecting HTTP redirects before authenticated GitHub API requests can be forwarded, and expanded push CI path coverage to all workflow definitions. Its post-merge pytest run #52673705898 passed (439 tests); the separate archive job exposed the pre-existing unintended self-trigger, fixed immediately in PR #64. Squash merge: `9ca31eae4f8c039238530f43e96ddce682cda41021baaa35963ad47ae706f83c`.
 - **2026-12-30:** PR #60 merged after exact-head CI run #52658025341 passed (437 tests). Added a four-way concurrent distinct-operation end-to-end upload regression using the real process-local project mutation queue. The test verifies unique Asset IDs, separate per-asset registry records, four verified binary objects, four committed quota reservations, zero outstanding reserved bytes and queue cleanup. Squash merge: `886af80a6a011c0396f747bca1e0aa73b0936c368dc8fb70dadb2923add32fa5`. Post-merge `main` CI run #52658098285 also passed (437 tests); exact-head CI was green. Test-only change; broader failure-injection and sustained-load coverage remain open. No credentials, production initialization or live provider writes; TS-assets and TaleSmith untouched.
 - **2026-12-30:** PR #59 merged after exact-head CI run #52657798981 passed (436 tests). The upload coordinator now holds the configured project mutation guard continuously across quota admission, Asset ID allocation, original/preview binary writes and verification, registry creation, and quota settlement/reconciliation. Added a reusable thread-safe `ProjectMutationQueue.guard(project_id)` adapter and `QuotaAdmissionService.admit_under_guard` to avoid nested acquisition of the intentionally non-reentrant queue. Added concurrent queue-guard and same-operation end-to-end upload regression tests. Squash merge: `50b50e45737964911e07e93c4c99ab979ed8070e1082e48e294eae5101551d53`. Post-merge `main` CI run #52657882585 passed (436 tests). This remains process-local single-writer coordination, not a distributed lock; trusted-host deployment wiring and multi-operation stress coverage remain open. No credentials, production initialization or live provider writes; TS-assets and TaleSmith untouched.
 
