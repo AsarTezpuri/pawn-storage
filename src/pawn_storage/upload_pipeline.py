@@ -7,6 +7,7 @@ transaction. It never deletes partially uploaded objects automatically.
 from __future__ import annotations
 
 import hashlib
+from functools import wraps
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable, Protocol
@@ -54,6 +55,15 @@ class AssetUploadReceipt:
     preview_evidence: BinaryObjectEvidence | None
     quota_status: str
     recovered_objects: tuple[str, ...]
+
+
+def _project_mutation_guarded(method):
+    """Hold one project lease across the complete synchronous upload workflow."""
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self.quota_admission.mutation_guard:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 def _safe_path(value: str, *, name: str) -> str:
@@ -129,6 +139,7 @@ class AssetUploadCoordinator:
         self.binary_path_resolver = binary_path_resolver
         self.clock = clock
 
+    @_project_mutation_guarded
     def upload(
         self,
         operation_id: str,
@@ -160,7 +171,7 @@ class AssetUploadCoordinator:
 
         # Reserve the complete logical asset size once. Separate per-object
         # reservations would undercount the first object against a stale snapshot.
-        admission = self.quota_admission.admit(
+        admission = self.quota_admission.admit_under_guard(
             operation_id, total_bytes, snapshot=snapshot, now=now,
         )
         if admission.already_reserved:
@@ -359,31 +370,29 @@ class AssetUploadCoordinator:
         self, operation_id: str, outcome: QuotaReservationStatus, evidence: str,
     ) -> None:
         store = self.quota_admission.store
-        with self.quota_admission.mutation_guard:
-            stored = store.load()
-            if stored is None:
-                raise AssetUploadReconciliationRequiredError("quota ledger disappeared")
-            updated = stored.ledger.resolve(
-                operation_id, outcome=outcome, resolved_at=self.clock(), evidence=evidence,
+        stored = store.load()
+        if stored is None:
+            raise AssetUploadReconciliationRequiredError("quota ledger disappeared")
+        updated = stored.ledger.resolve(
+            operation_id, outcome=outcome, resolved_at=self.clock(), evidence=evidence,
+        )
+        if updated != stored.ledger:
+            store.update(
+                updated, expected_sha=stored.blob_sha,
+                message="Resolve end-to-end asset upload quota reservation",
             )
-            if updated != stored.ledger:
-                store.update(
-                    updated, expected_sha=stored.blob_sha,
-                    message="Resolve end-to-end asset upload quota reservation",
-                )
 
     def _mark_quota_reconciliation(self, operation_id: str) -> None:
         store = self.quota_admission.store
-        with self.quota_admission.mutation_guard:
-            stored = store.load()
-            if stored is None:
-                raise AssetUploadReconciliationRequiredError("quota ledger disappeared during reconciliation")
-            updated = stored.ledger.mark_reconciliation_required(operation_id)
-            if updated != stored.ledger:
-                store.update(
-                    updated, expected_sha=stored.blob_sha,
-                    message="Flag partial asset upload for reconciliation",
-                )
+        stored = store.load()
+        if stored is None:
+            raise AssetUploadReconciliationRequiredError("quota ledger disappeared during reconciliation")
+        updated = stored.ledger.mark_reconciliation_required(operation_id)
+        if updated != stored.ledger:
+            store.update(
+                updated, expected_sha=stored.blob_sha,
+                message="Flag partial asset upload for reconciliation",
+            )
 
     def _validate_request(
         self, operation_id, scope, purpose_code, file_type_code,

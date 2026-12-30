@@ -124,3 +124,39 @@ def test_queue_state_is_cleaned_after_last_waiter_leaves():
     with queue.hold("project-a"):
         pass
     assert "project-a" not in queue._projects
+
+
+
+def test_reusable_guard_serializes_concurrent_threads_and_can_be_reused():
+    queue = ProjectMutationQueue()
+    guard = queue.guard("project-a")
+    entered = threading.Event()
+    release = threading.Event()
+    second_entered = threading.Event()
+
+    def first():
+        with guard:
+            entered.set()
+            assert release.wait(timeout=3)
+
+    def second():
+        assert entered.wait(timeout=3)
+        with guard:
+            second_entered.set()
+
+    one = threading.Thread(target=first)
+    two = threading.Thread(target=second)
+    one.start()
+    two.start()
+    assert entered.wait(timeout=3)
+    time.sleep(0.02)
+    assert not second_entered.is_set()
+    release.set()
+    one.join(timeout=3)
+    two.join(timeout=3)
+    assert not one.is_alive() and not two.is_alive()
+    assert second_entered.is_set()
+
+    with guard:
+        pass
+    assert "project-a" not in queue._projects
