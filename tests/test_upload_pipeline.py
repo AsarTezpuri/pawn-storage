@@ -249,7 +249,8 @@ def test_first_binary_create_ambiguous_with_confirmed_absence_retains_quota_for_
     assert ("create", path) in binary.calls
     assert ("inspect", path) in binary.calls
     assert records.record is None
-    assert counters.states["talesmith"].next_serial == 2
+    assert len(counters.states) == 1
+    assert next(iter(counters.states.values())).state.next_serial == 2
 
     with pytest.raises(AssetUploadReconciliationRequiredError, match="unresolved quota reservation"):
         upload(coordinator, snapshot, preview=None)
