@@ -212,6 +212,7 @@ class MemoryAuditStore:
         self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
         self.events = {}
         self.fail_after_append_once = False
+        self.fail_readback_once = False
         self.append_calls = []
 
     def append(self, event, *, message="Append audit event"):
@@ -223,6 +224,9 @@ class MemoryAuditStore:
         self.events[event.event_id] = stored
         if self.fail_after_append_once:
             self.fail_after_append_once = False
+            if self.fail_readback_once:
+                self.fail_readback_once = False
+                raise RuntimeError("simulated audit read-back outage")
             raise RuntimeError("simulated lost audit acknowledgement")
         return stored
 
@@ -936,3 +940,31 @@ def test_preview_source_delete_failure_preserves_partial_original_preview_eviden
 
     assert backend.delete_calls == ["assets/scene.webp", "previews/scene.webp"]
     assert records.record.status is AssetStatus.ACTIVE
+
+
+
+def test_audit_append_retries_after_readback_outage_with_same_immutable_event_id():
+    service, records, backend, envelopes, audit, _ = make_service()
+    audit.fail_after_append_once = True
+    audit.fail_readback_once = True
+
+    with pytest.raises(
+        LifecycleOperationReconciliationRequiredError,
+        match="audit append is uncertain",
+    ):
+        run(service)
+
+    stored = envelopes.load("lifecycle-op-0001")
+    assert stored.envelope.status is OperationStatus.REGISTRY_COMMITTED
+    assert records.record.status is AssetStatus.TRASH
+    assert len(audit.events) == 1
+    assert len(audit.append_calls) == 1
+
+    result = run(service, at=NOW + timedelta(seconds=2))
+
+    assert result.status is OperationStatus.AUDIT_COMMITTED
+    assert len(audit.events) == 1
+    assert len(audit.append_calls) == 2
+    assert audit.append_calls[0] == audit.append_calls[1]
+    assert len(backend.create_calls) == 2
+    assert len(backend.delete_calls) == 2
