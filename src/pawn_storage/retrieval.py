@@ -60,16 +60,43 @@ class VerifiedAssetRetrievalService:
         self,
         *,
         project_id: str,
+        project_code: str,
+        required_paths: tuple[str, ...],
         record_store_resolver: Callable[[str], StoredAssetRecordReader],
         binary_store: BinaryObjectReader,
     ) -> None:
         if not isinstance(project_id, str) or not project_id.strip():
             raise ValueError("project_id must be a non-empty string")
+        if (
+            not isinstance(project_code, str)
+            or not project_code
+            or not project_code.isascii()
+            or not project_code.isalnum()
+            or project_code != project_code.lower()
+        ):
+            raise ValueError("project_code must be lowercase alphanumeric")
+        if not isinstance(required_paths, tuple) or not required_paths:
+            raise ValueError("required_paths must be a non-empty tuple")
+        for root in required_paths:
+            if (
+                not isinstance(root, str)
+                or not root
+                or root.startswith("/")
+                or "\\" in root
+                or "\x00" in root
+                or any(part in {"", ".", ".."} for part in root.split("/"))
+                or ":" in root.split("/")[0]
+            ):
+                raise ValueError("required_paths must contain safe repository-relative paths")
+        if len(set(required_paths)) != len(required_paths):
+            raise ValueError("required_paths must not contain duplicates")
         if not callable(record_store_resolver):
             raise ValueError("record_store_resolver must be callable")
         if binary_store is None or not callable(getattr(binary_store, "read", None)):
             raise ValueError("binary_store must provide read(path)")
         self.project_id = project_id
+        self.project_code = project_code
+        self.required_paths = required_paths
         self.record_store_resolver = record_store_resolver
         self.binary_store = binary_store
 
@@ -83,6 +110,8 @@ class VerifiedAssetRetrievalService:
         if not isinstance(include_preview, bool) or not isinstance(allow_trash, bool):
             raise ValueError("include_preview and allow_trash must be booleans")
         parsed = AssetId.parse(asset_id)
+        if parsed.project_code != self.project_code:
+            raise AssetRetrievalError("Asset ID belongs to another project code")
         stored = self.record_store_resolver(str(parsed)).load()
         if stored is None:
             raise AssetRecordNotFoundError("asset registry record does not exist")
@@ -93,6 +122,9 @@ class VerifiedAssetRetrievalService:
             raise AssetRetrievalError("asset record belongs to another project")
         if record.asset_id != str(parsed):
             raise AssetRecordNotFoundError("requested Asset ID does not match the loaded record")
+        self._validate_registered_path(record.repository_path, "original")
+        if record.preview_path is not None:
+            self._validate_registered_path(record.preview_path, "preview")
         if record.status is AssetStatus.PERMANENTLY_DELETED:
             raise AssetUnavailableError("permanently deleted assets cannot be retrieved")
         if record.status is AssetStatus.TRASH and not allow_trash:
@@ -111,6 +143,15 @@ class VerifiedAssetRetrievalService:
                 expected_sha256=record.preview_sha256,
             )
         return AssetRetrievalReceipt(record, content, preview_content)
+
+    def _validate_registered_path(self, path: str, role: str) -> None:
+        if not isinstance(path, str) or not any(
+            path == root or path.startswith(root + "/")
+            for root in self.required_paths
+        ):
+            raise AssetRetrievalError(
+                f"registry {role} path is outside this project's registered paths"
+            )
 
     def _read_verified(
         self,
