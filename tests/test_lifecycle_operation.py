@@ -262,9 +262,20 @@ def test_full_trash_flow_persists_checkpoints_and_commits_audit():
     assert queue._projects == {}
 
 
-def test_uncertain_remote_verified_checkpoint_recovers_without_repeating_binary_operations():
+@pytest.mark.parametrize(
+    ("checkpoint", "record_status_after_failure", "audit_events_after_failure"),
+    [
+        (OperationStatus.REMOTE_VERIFIED, AssetStatus.ACTIVE, 0),
+        (OperationStatus.REGISTRY_COMMITTED, AssetStatus.TRASH, 0),
+        (OperationStatus.AUDIT_COMMITTED, AssetStatus.TRASH, 1),
+    ],
+    ids=("remote-verified", "registry-committed", "audit-committed"),
+)
+def test_uncertain_checkpoint_recovers_without_repeating_binary_operations(
+    checkpoint, record_status_after_failure, audit_events_after_failure,
+):
     service, records, backend, envelopes, audit, _ = make_service()
-    envelopes.fail_remote_after_status_once = OperationStatus.REMOTE_VERIFIED.value
+    envelopes.fail_remote_after_status_once = checkpoint.value
 
     with pytest.raises(
         LifecycleOperationReconciliationRequiredError,
@@ -273,11 +284,11 @@ def test_uncertain_remote_verified_checkpoint_recovers_without_repeating_binary_
         run(service)
 
     stored = envelopes.load("lifecycle-op-0001")
-    assert stored.envelope.status is OperationStatus.REMOTE_VERIFIED
-    assert records.record.status is AssetStatus.ACTIVE
+    assert stored.envelope.status is checkpoint
+    assert records.record.status is record_status_after_failure
     assert len(backend.create_calls) == 2
     assert len(backend.delete_calls) == 2
-    assert not audit.events
+    assert len(audit.events) == audit_events_after_failure
 
     recovered = run(service, at=NOW + timedelta(seconds=2))
 
@@ -286,6 +297,7 @@ def test_uncertain_remote_verified_checkpoint_recovers_without_repeating_binary_
     assert len(backend.create_calls) == 2
     assert len(backend.delete_calls) == 2
     assert len(audit.events) == 1
+    assert len(audit.append_calls) == 1
 
 
 def test_same_request_replay_is_idempotent_and_does_not_repeat_audit():
