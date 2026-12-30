@@ -18,7 +18,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 
 ## Current progress snapshot
 
-**Checklist progress: 86%** — 116 of 140 items complete, 10 partially complete (counted as half), and 14 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
+**Checklist progress: 87%** — 116 of 140 items complete, 12 partially complete (counted as half), and 12 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
 
 ## 2. Approved decisions
 
@@ -164,7 +164,7 @@ Not confirmed as implemented end-to-end on current main:
 - [~] Trusted-host adapter boundary, HMAC-SHA256 proof verifier and reusable GitHub Contents HTTP transport are implemented. A callback-backed runtime key resolver now delegates each lookup to a deployment-owned secret store without caching; concrete secret-manager client, identity-provider token/session validation, deployment-specific factory wiring and operational rotation/revocation procedures remain open. A generic composition factory now constructs a matched HMAC issuer/authenticator pair from injected key and replay adapters. A trusted-host HMAC assertion issuer now signs short-lived project-bound assertions for an already-authenticated CreatorIdentity. A create-only GitHub Contents replay-guard adapter is now implemented; repository/branch pinning and retention policy remain deployment concerns.
 - [ ] TaleSmith integration tests against TS-assets contracts.
 - [ ] Controlled live-repository validation of upload, read-back, conditional mutation and absence proof, only after host/security boundary is ready.
-- [ ] Production initialization and operational runbook.
+- [~] Initial deployment/recovery runbook is documented in `docs/operations/initial-deployment-runbook.md`; production initialization itself remains disabled pending identity, credential, live-provider and explicit authorization gates.
 - [x] Multi-host coordination is explicitly deferred for the initial single-writer release; revisit only if deployment requires multiple writers.
 
 ## 6. Audit corrections / documentation follow-ups
@@ -190,7 +190,7 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Secure credential provisioning/rotation and least-privilege permissions verified.
 - [ ] Actual provider behaviour and conditional operations validated in controlled environment.
 - [ ] Single-writer deployment and lease lifecycle operationally enforced.
-- [ ] Monitoring, backup/recovery and incident procedures documented and tested. GitHub commit history provides version history, but an independent backup destination plus export/restore procedure has not yet been implemented or tested; do not treat repository history alone as a verified backup.
+- [~] Monitoring checks and conservative incident/recovery procedures are documented in `docs/operations/initial-deployment-runbook.md`. An independent backup destination plus export/restore procedure has not yet been implemented or tested; do not treat repository history alone as a verified backup.
 - [ ] Production initialization explicitly reviewed and authorized.
 
 ### Multi-host completion — separate future scope
@@ -199,6 +199,7 @@ Not confirmed as implemented end-to-end on current main:
 - [ ] Multi-host failure-injection tests pass.
 
 ## 8. Change log
+- **2026-12-30:** PR #75 merged after exact-head CI run #52677169921 passed (450 tests). Added `docs/operations/initial-deployment-runbook.md` covering the single-writer deployment boundary, project/user-specific repository provisioning, identity/token/key prerequisites, sandbox validation, operational checks, conservative recovery and production gates. The runbook explicitly records that independent backup/export/restore is not implemented and that it does not authorize production initialization. Squash merge: `4e376de5e21bcc03beb8afcb0fb358ddd13bb14b3627021280a0a62f3ccd0d70`.
 - **2026-12-30:** PR #74 merged after exact-head CI run #52676749949 passed (450 tests); post-merge `main` CI run #52676827664 also passed (450 tests). Added a 100-worker simultaneous quota-admission stress test: exactly 80 distinct 10 MB reservations are admitted, 20 rejected, and the ledger remains exactly at the 800 MB hard limit. This is in-process contention coverage, not a distributed-lock or sustained-duration load claim. Squash merge: `3919d0fce85f6cc1c8e9f0478d12fd6af03a125dbe7e32908810a05d4e9f92b8`.
 - **2026-12-30:** PR #73 merged after exact-head CI run #52676434815 passed (448 tests); post-merge `main` CI run #52676545576 also passed (449 tests). Added a preflight regression test that rejects an object above the 100,000,000-byte GitHub Contents API cap before any network request. Corrected the architecture baseline to distinguish this 100 MB API limit from GitHub's separate 100 MiB regular-Git file cap. Squash merge: `c8355a1aeef4856ba711142f6e6d984e0a869ae60a19806b08d08e53a5ac184a`.
 - **2026-12-30:** PR #72 merged after exact-head CI run #52676228645 passed (448 tests); post-merge `main` CI run #52676467132 also passed (448 tests). Added lifecycle audit failure injection for an append acknowledgement loss followed by unavailable read-back. A retry uses the same immutable event ID and does not repeat binary operations or create a duplicate audit event. Squash merge: `4f54a99a66b92a0c1e84ab67271e19b226e9121e66ddac162f321630dd3d110c`.
