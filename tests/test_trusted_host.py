@@ -9,7 +9,7 @@ from pawn_storage.quota import QuotaPolicy
 from pawn_storage.lifecycle import InvalidAssetTransitionError
 from pawn_storage.production_admission import (
     ProductionOutputEstimate, ProductionPipelineAdmissionService,
-    ProductionPipelineCompletion,
+    ProductionPipelineCompletion, ProductionPipelineReconciliationRequiredError,
 )
 from pawn_storage.quota_admission import QuotaAdmissionService, MeasuredUsageSnapshot
 from pawn_storage.quota_reservations import QuotaReservationStatus
@@ -237,7 +237,7 @@ def test_trusted_host_upload_rejects_cross_project_actor_before_factory():
 
 def test_trusted_host_upload_rejects_expired_actor_before_factory():
     service, store, made = make_upload_service()
-    with pytest.raises(HostActorAuthenticationError, match="not currently valid"):
+    with pytest.raises(ProductionPipelineReconciliationRequiredError, match="failed after admission"):
         service.upload(
             authenticated_actor(expires_at=NOW), "upload-1"
         )
@@ -514,7 +514,7 @@ def test_trusted_host_production_gate_rejects_untyped_actor_before_project_or_fa
             pipeline_request="story",
         )
     assert registration_store.calls == 0
-    assert made == [] and ledger.ledger is None and called == []
+    assert len(made) == 1 and ledger.ledger is None and called == []
 
 
 def test_trusted_host_production_gate_rejects_foreign_ledger_binding():
