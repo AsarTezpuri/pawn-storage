@@ -460,3 +460,37 @@ def test_hundred_concurrent_quota_admissions_respect_project_hard_limit():
     assert len(store.ledger.reservations) == 80
     assert len({item.operation_id for item in store.ledger.reservations}) == 80
     assert guard.entered == workers
+
+
+
+def test_inventory_snapshot_counts_metadata_archives_and_final_video_bytes():
+    measured = MeasuredUsageSnapshot(
+        100, 20, 30, "commit:complete-inventory", NOW,
+        metadata_bytes=40, archive_bytes=50, final_video_bytes=60,
+    )
+    assert measured.measured_bytes == 300
+
+
+@pytest.mark.parametrize("field", [
+    "metadata_bytes", "archive_bytes", "final_video_bytes",
+])
+def test_additional_inventory_components_reject_invalid_byte_counts(field):
+    values = dict(
+        active_asset_bytes=0, trash_asset_bytes=0, preview_bytes=0,
+        source_ref="commit:inventory", verified_at=NOW,
+        metadata_bytes=0, archive_bytes=0, final_video_bytes=0,
+    )
+    values[field] = -1
+    with pytest.raises(ValueError, match="non-negative integer"):
+        MeasuredUsageSnapshot(**values)
+
+
+def test_quota_admission_includes_archive_and_metadata_inventory_totals():
+    app, _, _ = service()
+    complete = MeasuredUsageSnapshot(
+        100, 0, 0, "commit:complete", NOW,
+        metadata_bytes=200, archive_bytes=300, final_video_bytes=400,
+    )
+    result = app.admit("complete-inventory-op", 100, snapshot=complete, now=NOW)
+    assert result.measured_bytes == 1000
+    assert result.projected_usage_bytes == 1100
