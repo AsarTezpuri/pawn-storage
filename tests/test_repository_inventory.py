@@ -17,7 +17,7 @@ NOW = datetime(2026, 12, 31, 3, 0, tzinfo=timezone.utc)
 def make_registration():
     return ProjectRegistration(
         project_id="talesmith", project_code="ts",
-        repository_owner="TasavvurSmith", repository_name="TS-assets",
+        repository_owner="TasavvurSmith", repository_name="ResourceMason-TS",
         default_branch="main",
         required_paths=("assets", "previews", "registry/records", "operations/bulk-results", "final-videos", "operations"),
         quota_policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
