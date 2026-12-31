@@ -7,10 +7,17 @@ from pawn_storage.persistence import StoredProjectRegistration
 from pawn_storage.project import CreatorIdentity, ProjectRegistration, ProjectStatus
 from pawn_storage.quota import QuotaPolicy
 from pawn_storage.lifecycle import InvalidAssetTransitionError
+from pawn_storage.production_admission import (
+    ProductionOutputEstimate, ProductionPipelineAdmissionService,
+    ProductionPipelineCompletion,
+)
+from pawn_storage.quota_admission import QuotaAdmissionService, MeasuredUsageSnapshot
+from pawn_storage.quota_reservations import QuotaReservationStatus
 from pawn_storage.trusted_host import (
     TrustedHostProjectContext,
     TrustedHostAssetUploadService,
     TrustedHostLifecycleService,
+    TrustedHostProductionPipelineService,
     TrustedHostProjectResolver,
     TrustedProjectBindingError,
     TrustedProjectInactiveError,
@@ -386,3 +393,135 @@ def test_registration_store_itself_must_match_trusted_host_repository_and_path(b
 def test_registration_path_must_be_safe_and_repository_relative():
     with pytest.raises(ValueError, match="safe repository-relative"):
         resolver(RegistrationStore(), registration_path="../outside.json")
+
+
+
+class ProductionQuotaStore:
+    project_id = "talesmith"
+    owner = "AsarTezpuri"
+    repository = "TS-assets"
+    branch = "main"
+    path = "registry/state/quota-reservations.json"
+
+    def __init__(self):
+        self.ledger = None
+        self.sha = "quota-sha-0"
+
+    def load(self):
+        if self.ledger is None:
+            return None
+        return type("Stored", (), {"ledger": self.ledger, "blob_sha": self.sha})()
+
+    def create(self, ledger, *, message):
+        self.ledger = ledger
+        self.sha = "quota-sha-1"
+        return self.sha
+
+    def update(self, ledger, *, expected_sha, message):
+        assert expected_sha == self.sha
+        self.ledger = ledger
+        self.sha = f"quota-sha-{len(ledger.reservations) + 2}"
+        return self.sha
+
+
+class ProductionGuard:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+
+def make_production_host(*, ledger_store=None, clock=lambda: NOW):
+    project_registration = registration()
+    registration_store = RegistrationStore(
+        StoredProjectRegistration(project_registration, "production-registration-blob")
+    )
+    host_resolver = resolver(registration_store)
+    selected_store = ledger_store or ProductionQuotaStore()
+    made = []
+
+    def factory(context):
+        quota = QuotaAdmissionService(
+            selected_store, mutation_guard=ProductionGuard(),
+            policy=context.registration.quota_policy,
+        )
+        service = ProductionPipelineAdmissionService(quota, clock=clock)
+        made.append(service)
+        return service
+
+    host = TrustedHostProductionPipelineService(
+        project_resolver=host_resolver,
+        admission_service_factory=factory,
+        clock=clock,
+    )
+    return host, registration_store, selected_store, made
+
+
+def test_trusted_host_production_gate_reserves_before_first_provider_callback():
+    host, registration_store, ledger, made = make_production_host()
+    estimate = ProductionOutputEstimate(500, 100, 100, 300)
+    snapshot = MeasuredUsageSnapshot(1_000, 0, 0, "inventory:verified-1", NOW)
+    called = []
+
+    def pipeline(admission):
+        called.append(admission)
+        assert ledger.ledger.reserved_bytes == 1_000
+        assert ledger.ledger.reservations[0].status is QuotaReservationStatus.RESERVED
+        return "final-mp4", ProductionPipelineCompletion(950, "verified-final-mp4:sha256")
+
+    result = host.execute(
+        authenticated_actor(), operation_id="trusted-prod-op-0001",
+        estimate=estimate, snapshot=snapshot, run_pipeline=pipeline,
+    )
+    assert result.result == "final-mp4"
+    assert called and registration_store.calls == 1 and len(made) == 1
+    assert ledger.ledger.reservations[0].status is QuotaReservationStatus.COMMITTED
+
+
+def test_trusted_host_production_gate_rejects_untyped_actor_before_project_or_factory():
+    host, registration_store, ledger, made = make_production_host()
+    called = []
+    with pytest.raises(HostActorAuthenticationError):
+        host.execute(
+            None, operation_id="trusted-prod-op-0002",
+            estimate=ProductionOutputEstimate(1, 1, 1, 1),
+            snapshot=MeasuredUsageSnapshot(0, 0, 0, "inventory:1", NOW),
+            run_pipeline=lambda admission: called.append(admission),
+        )
+    assert registration_store.calls == 0
+    assert made == [] and ledger.ledger is None and called == []
+
+
+def test_trusted_host_production_gate_rejects_foreign_ledger_binding():
+    foreign = ProductionQuotaStore()
+    foreign.repository = "attacker-assets"
+    host, registration_store, ledger, made = make_production_host(ledger_store=foreign)
+    called = []
+    with pytest.raises(TrustedProjectBindingError, match="repository"):
+        host.execute(
+            authenticated_actor(), operation_id="trusted-prod-op-0003",
+            estimate=ProductionOutputEstimate(1, 1, 1, 1),
+            snapshot=MeasuredUsageSnapshot(0, 0, 0, "inventory:1", NOW),
+            run_pipeline=lambda admission: called.append(admission),
+        )
+    assert registration_store.calls == 1
+    assert made == [] and ledger.ledger is None and called == []
+
+
+def test_trusted_host_revalidates_actor_after_reservation_before_provider_callback():
+    times = iter((NOW, NOW + timedelta(minutes=3)))
+    host_clock = lambda: next(times)
+    host, registration_store, ledger, made = make_production_host(clock=lambda: NOW + timedelta(minutes=3))
+    host.clock = host_clock
+    called = []
+    with pytest.raises(Exception):
+        host.execute(
+            authenticated_actor(), operation_id="trusted-prod-op-0004",
+            estimate=ProductionOutputEstimate(1, 1, 1, 1),
+            snapshot=MeasuredUsageSnapshot(0, 0, 0, "inventory:1", NOW),
+            run_pipeline=lambda admission: called.append(admission),
+        )
+    assert registration_store.calls == 1
+    assert made and called == []
+    assert ledger.ledger.reservations[0].status is QuotaReservationStatus.RECONCILIATION_REQUIRED
