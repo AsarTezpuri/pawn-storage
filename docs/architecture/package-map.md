@@ -1,6 +1,6 @@
 # Package map
 
-This is a navigation aid for the current `src/pawn_storage` package, not a promise that every adapter is production-wired. The repository-root `plans` file remains the live implementation and release-readiness tracker.
+This is a navigation aid for the current `src/pawn_storage` package, not a promise that every adapter is production-wired. The Roadmap and execution tracker section in the repository-root README is the authoritative implementation and release-readiness tracker.
 
 ## Public package surface
 
@@ -44,4 +44,4 @@ This is a navigation aid for the current `src/pawn_storage` package, not a promi
 - Host identity-provider authentication, role/membership authorization and secret-manager implementation are deployment responsibilities.
 - GitHub Contents compare-and-swap protects individual document writes; it does not create a transaction across binary objects, registry, quota, operation envelopes and audit events.
 - A module's existence or passing unit tests does not by itself mean a production adapter is configured or a deployment gate is satisfied.
-- For the authoritative implementation status, outstanding work and CI evidence, consult [`plans`](../../plans). For the design rationale, consult [`architecture-baseline.md`](architecture-baseline.md).
+- For the authoritative implementation status, outstanding work and CI evidence, consult the [README roadmap](../../README.md#roadmap-and-execution-tracker). For the design rationale, consult [`architecture-baseline.md`](architecture-baseline.md).
