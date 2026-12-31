@@ -17,7 +17,6 @@ from pawn_storage.creator_approval import (
 from pawn_storage.binary_store import BinaryObjectNotFoundError, GitHubContentsBinaryObjectStore
 from pawn_storage.operation_envelope import GitHubContentsOperationEnvelopeStore, OperationStatus
 from pawn_storage.lifecycle_objects import LifecycleObjectExecutor
-from pawn_storage.lifecycle import InvalidAssetTransitionError
 from pawn_storage.lifecycle_operation import LifecycleOperationCoordinator
 from pawn_storage.persistence import (
     ContentsHTTPError,
@@ -479,64 +478,42 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
         coordinator_factory=lambda context: lifecycle_coordinator,
         clock=lambda: now,
     )
-    lifecycle_result = lifecycle_service.execute(
-        actor,
-        asset_id=asset_id,
-        target=AssetStatus.TRASH,
-        operation_id="sandbox-lifecycle-0001",
-        expected_asset_revision=1,
-        reason="sandbox lifecycle integration test",
-    )
-
-    assert lifecycle_result.record.status is AssetStatus.TRASH
-    assert lifecycle_result.status is OperationStatus.AUDIT_COMMITTED
-    assert record_store.load().record == lifecycle_result.record
-    assert constructed["binary_store"].read(f"trash/{asset_id}.original.bin") == b"verified original bytes"
-    assert constructed["binary_store"].read(f"trash/{asset_id}.preview.bin") == b"verified preview bytes"
-    with pytest.raises(BinaryObjectNotFoundError):
-        constructed["binary_store"].read(f"assets/{asset_id}.bin")
-    with pytest.raises(BinaryObjectNotFoundError):
-        constructed["binary_store"].read(f"previews/{asset_id}.jpg")
-    stored_envelope = envelope_store.load("sandbox-lifecycle-0001")
-    assert stored_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
-    # Legacy Trash records are retained only for creator-approved cleanup.
-    # They cannot be retrieved, even with a caller-supplied override.
-    with pytest.raises(AssetUnavailableError, match="permanent-delete-only"):
-        retrieval_service.retrieve(asset_id, include_preview=True)
-    with pytest.raises(InvalidAssetTransitionError, match="not permitted"):
-        lifecycle_service.execute(
-            actor,
-            asset_id=asset_id,
-            target=AssetStatus.ACTIVE,
-            operation_id="sandbox-restore-0001",
-            expected_asset_revision=2,
-            reason="restore is disabled by the permanent-delete-only policy",
-        )
-    assert record_store.load().record.status is AssetStatus.TRASH
-    assert constructed["binary_store"].read(f"trash/{asset_id}.original.bin") == b"verified original bytes"
-    assert constructed["binary_store"].read(f"trash/{asset_id}.preview.bin") == b"verified preview bytes"
+    # Direct active-asset deletion through the authenticated trusted-host entrypoint.
+    # This exercises the no-Trash cleanup route over the real Contents transport.
     approval = CreatorApproval(
         approval_id="sandbox-approval-0001",
         project_id=registration.project_id,
         asset_id=asset_id,
         operation_id="sandbox-delete-0001",
-        transition="trash_to_permanently_deleted",
+        transition="active_to_permanently_deleted",
         approver_identity=registration.creator_identity,
         decision=CreatorApprovalDecision.APPROVED,
         approved_at=now,
         scope="exact_asset_operation",
         integrity_reference="sandbox-approval-proof-0001",
-        reason="approved sandbox cleanup",
+        reason="approved direct sandbox cleanup",
     )
     deleted = lifecycle_service.execute(
         actor,
         asset_id=asset_id,
         target=AssetStatus.PERMANENTLY_DELETED,
         operation_id="sandbox-delete-0001",
-        expected_asset_revision=2,
-        reason="approved sandbox permanent deletion",
+        expected_asset_revision=1,
+        reason="approved direct permanent deletion",
         creator_approval=approval,
     )
+
+    assert deleted.record.status is AssetStatus.PERMANENTLY_DELETED
+    assert deleted.status is OperationStatus.AUDIT_COMMITTED
+    assert record_store.load().record == deleted.record
+    with pytest.raises(BinaryObjectNotFoundError):
+        constructed["binary_store"].read(f"assets/{asset_id}.bin")
+    with pytest.raises(BinaryObjectNotFoundError):
+        constructed["binary_store"].read(f"previews/{asset_id}.jpg")
+    deleted_envelope = envelope_store.load("sandbox-delete-0001")
+    assert deleted_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
+    with pytest.raises(AssetUnavailableError, match="permanently deleted"):
+        retrieval_service.retrieve(asset_id, include_preview=True)
 
     assert deleted.record.status is AssetStatus.PERMANENTLY_DELETED
     assert deleted.status is OperationStatus.AUDIT_COMMITTED
