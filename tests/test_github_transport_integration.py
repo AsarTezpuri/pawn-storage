@@ -280,7 +280,7 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
     now = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
     registration = replace(
         make_registration(),
-        required_paths=("assets", "previews", "registry", "operations", "audit"),
+        required_paths=("assets", "previews", "trash", "registry", "operations", "audit"),
     )
     registration_store = GitHubContentsRegistrationStore(
         owner="example", repository="sample-assets",
