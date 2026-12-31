@@ -31,7 +31,7 @@ def lifecycle_evidence(reason="restore from approved request"):
         reason=reason, approval=None,
         objects=(
             LifecycleObjectEvidence(
-                role="original", result="present_verified", provider_id="github:AsarTezpuri/TS-assets@main",
+                role="original", result="present_verified", provider_id="github:TasavvurSmith/ResourceMason-TS@main",
                 object_path="assets/restored.webp", source_path="trash/assets/item.webp",
                 destination_path="assets/restored.webp", byte_length=10, sha256="b" * 64,
                 verification_method="read_back_sha256", verified_at=STAMP,
@@ -188,7 +188,7 @@ class FakeTransport:
 def test_store_recovers_ambiguous_create_and_uses_compare_and_swap():
     transport = FakeTransport(ambiguous=True)
     store = GitHubContentsOperationEnvelopeStore(
-        owner="codistic-pawn", repository="TS-assets", branch="main", transport=transport
+        owner="codistic-pawn", repository="ResourceMason-TS", branch="main", transport=transport
     )
     first = store.create(envelope(), message="Prepare operation")
     assert first.blob_sha.startswith("blob-sha-")
