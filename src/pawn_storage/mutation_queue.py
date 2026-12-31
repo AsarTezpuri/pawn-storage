@@ -145,3 +145,20 @@ class _ReusableProjectMutationGuard:
             return lease.__exit__(exc_type, exc, tb)
         finally:
             del self._local.lease
+
+
+def build_process_local_mutation_guard_factory(queue: ProjectMutationQueue):
+    """Bind trusted project registrations to one shared process-local queue.
+
+    Reuse the returned factory for every storage service in the same host
+    process. This is a convenience for single-process deployments only; it
+    does not coordinate workers in other processes, containers or machines.
+    """
+    if not isinstance(queue, ProjectMutationQueue):
+        raise ValueError("queue must be a ProjectMutationQueue")
+
+    def build(registration: object):
+        project_id = getattr(registration, "project_id", None)
+        return queue.guard(project_id)
+
+    return build
