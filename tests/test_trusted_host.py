@@ -432,7 +432,15 @@ class ProductionGuard:
         return False
 
 
-def make_production_host(*, ledger_store=None, clock=lambda: NOW):
+def make_production_host(
+    *,
+    ledger_store=None,
+    clock=lambda: NOW,
+    service_clock=None,
+    max_context_age=timedelta(seconds=60),
+    inventory_loader=None,
+    pipeline_runner=None,
+):
     project_registration = registration()
     registration_store = RegistrationStore(
         StoredProjectRegistration(project_registration, "production-registration-blob")
@@ -446,33 +454,50 @@ def make_production_host(*, ledger_store=None, clock=lambda: NOW):
             selected_store, mutation_guard=ProductionGuard(),
             policy=context.registration.quota_policy,
         )
-        service = ProductionPipelineAdmissionService(quota, clock=clock)
+        service = ProductionPipelineAdmissionService(
+            quota, clock=service_clock or clock,
+        )
         made.append(service)
         return service
 
     host = TrustedHostProductionPipelineService(
         project_resolver=host_resolver,
         admission_service_factory=factory,
+        usage_snapshot_loader=inventory_loader or (
+            lambda context: MeasuredUsageSnapshot(0, 0, 0, "inventory:trusted", NOW)
+        ),
+        pipeline_runner=pipeline_runner or (
+            lambda context, actor, admission, request: (
+                "pipeline-result", ProductionPipelineCompletion(1, "verified-output:default")
+            )
+        ),
         clock=clock,
+        max_context_age=max_context_age,
     )
     return host, registration_store, selected_store, made
 
-
 def test_trusted_host_production_gate_reserves_before_first_provider_callback():
-    host, registration_store, ledger, made = make_production_host()
     estimate = ProductionOutputEstimate(500, 100, 100, 300)
     snapshot = MeasuredUsageSnapshot(1_000, 0, 0, "inventory:verified-1", NOW)
     called = []
+    holder = {}
 
-    def pipeline(admission):
+    def pipeline(context, actor, admission, request):
         called.append(admission)
+        ledger = holder["ledger"]
         assert ledger.ledger.reserved_bytes == 1_000
         assert ledger.ledger.reservations[0].status is QuotaReservationStatus.RESERVED
+        assert request == "story-payload"
         return "final-mp4", ProductionPipelineCompletion(950, "verified-final-mp4:sha256")
 
+    host, registration_store, ledger, made = make_production_host(
+        inventory_loader=lambda context: snapshot,
+        pipeline_runner=pipeline,
+    )
+    holder["ledger"] = ledger
     result = host.execute(
         authenticated_actor(), operation_id="trusted-prod-op-0001",
-        estimate=estimate, snapshot=snapshot, run_pipeline=pipeline,
+        estimate=estimate, pipeline_request="story-payload",
     )
     assert result.result == "final-mp4"
     assert called and registration_store.calls == 1 and len(made) == 1
@@ -486,8 +511,7 @@ def test_trusted_host_production_gate_rejects_untyped_actor_before_project_or_fa
         host.execute(
             None, operation_id="trusted-prod-op-0002",
             estimate=ProductionOutputEstimate(1, 1, 1, 1),
-            snapshot=MeasuredUsageSnapshot(0, 0, 0, "inventory:1", NOW),
-            run_pipeline=lambda admission: called.append(admission),
+            pipeline_request="story",
         )
     assert registration_store.calls == 0
     assert made == [] and ledger.ledger is None and called == []
@@ -502,8 +526,7 @@ def test_trusted_host_production_gate_rejects_foreign_ledger_binding():
         host.execute(
             authenticated_actor(), operation_id="trusted-prod-op-0003",
             estimate=ProductionOutputEstimate(1, 1, 1, 1),
-            snapshot=MeasuredUsageSnapshot(0, 0, 0, "inventory:1", NOW),
-            run_pipeline=lambda admission: called.append(admission),
+            pipeline_request="story",
         )
     assert registration_store.calls == 1
     assert made == [] and ledger.ledger is None and called == []
@@ -512,16 +535,35 @@ def test_trusted_host_production_gate_rejects_foreign_ledger_binding():
 def test_trusted_host_revalidates_actor_after_reservation_before_provider_callback():
     times = iter((NOW, NOW + timedelta(minutes=3)))
     host_clock = lambda: next(times)
-    host, registration_store, ledger, made = make_production_host(clock=lambda: NOW + timedelta(minutes=3))
-    host.clock = host_clock
+    host, registration_store, ledger, made = make_production_host(
+        clock=host_clock,
+        service_clock=lambda: NOW + timedelta(minutes=3),
+        max_context_age=timedelta(minutes=5),
+        pipeline_runner=lambda context, actor, admission, request: called.append(admission),
+    )
     called = []
-    with pytest.raises(Exception):
+    with pytest.raises(HostActorAuthenticationError, match="expired"):
         host.execute(
             authenticated_actor(), operation_id="trusted-prod-op-0004",
             estimate=ProductionOutputEstimate(1, 1, 1, 1),
-            snapshot=MeasuredUsageSnapshot(0, 0, 0, "inventory:1", NOW),
-            run_pipeline=lambda admission: called.append(admission),
+            pipeline_request="story",
         )
     assert registration_store.calls == 1
     assert made and called == []
     assert ledger.ledger.reservations[0].status is QuotaReservationStatus.RECONCILIATION_REQUIRED
+
+
+
+def test_trusted_host_rejects_unverified_inventory_before_creating_quota_service():
+    host, registration_store, ledger, made = make_production_host(
+        inventory_loader=lambda context: None,
+    )
+    called = []
+    with pytest.raises(TrustedProjectBindingError, match="MeasuredUsageSnapshot"):
+        host.execute(
+            authenticated_actor(), operation_id="trusted-prod-op-0005",
+            estimate=ProductionOutputEstimate(1, 1, 1, 1),
+            pipeline_request="story",
+        )
+    assert registration_store.calls == 1
+    assert made == [] and ledger.ledger is None and called == []
