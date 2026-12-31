@@ -161,7 +161,6 @@ __all__ = [
     "StoredAssetRecord", "StoredProjectRegistration", "QuotaPolicy",
 ]
 
-from .host_auth_github_replay import GitHubContentsAssertionReplayGuard
 
 from .host_identity import CallbackHostSessionValidator, HostSessionIdentity, HostSessionValidationError, HostSessionValidator
 from .host_auth_boundary import TrustedHostActorAssertionBoundary
