@@ -153,13 +153,33 @@ class VerifiedAssetArchiveExporter:
         archive_bytes = buffer.getvalue()
         archive_digest = hashlib.sha256(archive_bytes).hexdigest()
 
-        # Called after deterministic ZIP assembly but before any provider write.
-        # A caller can durably reserve exact bytes and bind the reservation to
-        # this digest before storage is mutated.
+        # Inspect an existing path before reserving. A matching archive is
+        # still passed through the callback so durable quota state is checked.
+        try:
+            existing_archive = self.backend.read(archive_path)
+        except FileNotFoundError:
+            existing_archive = None
+        except Exception as exc:
+            raise AssetArchiveError("could not inspect the requested archive path") from exc
+
         if before_create is not None:
             if not callable(before_create):
                 raise ValueError("before_create must be callable")
             before_create(len(archive_bytes), archive_digest)
+
+        if existing_archive is not None:
+            self._verify_archive(existing_archive, members, ids)
+            if hashlib.sha256(existing_archive).hexdigest() != archive_digest:
+                raise AssetArchiveIntegrityError(
+                    "existing archive at the requested path does not match this export"
+                )
+            return VerifiedAssetArchive(
+                archive_path=archive_path, provider_id=self.provider_id,
+                operation_id=operation_id, size_bytes=len(existing_archive),
+                sha256=archive_digest, asset_ids=ids,
+                member_names=tuple(sorted(members)),
+                verification_method="provider_readback_zip_crc_inventory_and_member_sha256",
+            )
 
         try:
             created = self.backend.create(
