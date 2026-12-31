@@ -18,7 +18,7 @@ NOW = datetime(2026, 12, 31, 3, 0, tzinfo=timezone.utc)
 def registration():
     return ProjectRegistration(
         project_id="talesmith", project_code="ts",
-        repository_owner="TasavvurSmith", repository_name="TS-assets",
+        repository_owner="TasavvurSmith", repository_name="ResourceMason-TS",
         default_branch="main",
         required_paths=(
             "assets", "previews", "registry/records", "registry/state",
@@ -33,7 +33,7 @@ def registration():
 
 class RegistrationStore:
     owner = "TasavvurSmith"
-    repository = "TS-assets"
+    repository = "ResourceMason-TS"
     branch = "main"
     path = "registry/project.json"
 
@@ -60,7 +60,7 @@ class QueueLease:
 def make_factory(**changes):
     resolver = TrustedHostProjectResolver(
         store=RegistrationStore(), project_id="talesmith",
-        repository_owner="TasavvurSmith", repository_name="TS-assets",
+        repository_owner="TasavvurSmith", repository_name="ResourceMason-TS",
         default_branch="main", registration_path="registry/project.json",
         clock=lambda: NOW,
     )
@@ -183,7 +183,7 @@ def test_archive_lifecycle_factory_wraps_only_matching_trusted_coordinator():
     assert isinstance(wrapped, ArchiveBeforeDeleteService)
     assert wrapped.coordinator is coordinator
     assert wrapped.exporter.backend is coordinator.object_executor.backend
-    assert wrapped.quota_admission.store.repository == "TS-assets"
+    assert wrapped.quota_admission.store.repository == "ResourceMason-TS"
     assert guards == ["talesmith"]
 
 
