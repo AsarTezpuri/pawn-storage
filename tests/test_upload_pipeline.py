@@ -407,6 +407,41 @@ def test_unregistered_binary_path_is_rejected_before_any_binary_write():
     assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.RELEASED
 
 
+def test_registry_path_outside_registered_roots_is_rejected_before_binary_write():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    records.path = "unregistered/records/record.json"
+
+    with pytest.raises(AssetUploadProjectError, match="asset record path.*outside the project's registered"):
+        upload(coordinator, snapshot)
+
+    assert binary.objects == {}
+    assert records.record is None
+    assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.RELEASED
+
+
+def test_registry_store_without_explicit_path_is_rejected_before_binary_write():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+
+    class PathlessRecordStore:
+        owner = "AsarTezpuri"
+        repository = "TS-assets"
+        branch = "main"
+
+        def load(self):
+            return None
+
+        def create(self, record, *, message):
+            raise AssertionError("registry write must not be reached")
+
+    coordinator.record_store_resolver = lambda asset_id: PathlessRecordStore()
+
+    with pytest.raises(AssetUploadProjectError, match="must expose its repository-relative path"):
+        upload(coordinator, snapshot)
+
+    assert binary.objects == {}
+    assert quota.stored.ledger.reservations[0].status is QuotaReservationStatus.RELEASED
+
+
 def test_invalid_registry_timestamp_is_rejected_before_binary_side_effects():
     coordinator, quota, counters, binary, records, snapshot = make_coordinator()
     with pytest.raises(ValueError, match="original_created_at must be a timezone-aware"):

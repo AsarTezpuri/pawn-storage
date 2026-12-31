@@ -38,6 +38,8 @@ class AssetUploadProjectError(AssetUploadError):
 
 
 class AssetRecordStore(Protocol):
+    path: str
+
     def load(self) -> object | None: ...
     def create(self, record: AssetRecord, *, message: str) -> str: ...
 
@@ -199,8 +201,11 @@ class AssetUploadCoordinator:
                 raise ValueError("record resolver returned an invalid record store")
             self._validate_repository_binding(record_store, self.registration, "asset record store")
             record_path = getattr(record_store, "path", None)
-            if record_path is not None:
-                self._validate_registered_path(record_path, "asset record path")
+            if not isinstance(record_path, str) or not record_path.strip():
+                raise AssetUploadProjectError(
+                    "asset record store must expose its repository-relative path"
+                )
+            self._validate_registered_path(record_path, "asset record path")
             original_path = _safe_path(
                 self.binary_path_resolver(asset_id, "original"), name="original_path"
             )
@@ -213,7 +218,7 @@ class AssetUploadCoordinator:
                 self._validate_registered_path(preview_path, "preview binary path")
             if preview_path == original_path:
                 raise ValueError("original and preview paths must be different")
-            if record_path is not None and record_path in {original_path, preview_path}:
+            if record_path in {original_path, preview_path}:
                 raise ValueError("asset record path must differ from binary object paths")
 
             # Build and validate the complete registry record before any binary
