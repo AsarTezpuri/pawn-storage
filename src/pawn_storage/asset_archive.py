@@ -10,7 +10,7 @@ import hashlib
 import io
 import json
 import re
-from typing import Iterable, Protocol
+from typing import Callable, Iterable, Protocol
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from .registry import AssetRecord, AssetStatus
@@ -86,7 +86,8 @@ class VerifiedAssetArchiveExporter:
         return content
 
     def export(
-        self, records: Iterable[AssetRecord], *, archive_path: str, operation_id: str
+        self, records: Iterable[AssetRecord], *, archive_path: str, operation_id: str,
+        before_create: Callable[[int, str], None] | None = None,
     ) -> VerifiedAssetArchive:
         self._validate_archive_path(archive_path)
         if not isinstance(operation_id, str) or not _SAFE_OPERATION_ID.fullmatch(operation_id):
@@ -151,6 +152,14 @@ class VerifiedAssetArchiveExporter:
                 archive.writestr(name, members[name])
         archive_bytes = buffer.getvalue()
         archive_digest = hashlib.sha256(archive_bytes).hexdigest()
+
+        # Called after deterministic ZIP assembly but before any provider write.
+        # A caller can durably reserve exact bytes and bind the reservation to
+        # this digest before storage is mutated.
+        if before_create is not None:
+            if not callable(before_create):
+                raise ValueError("before_create must be callable")
+            before_create(len(archive_bytes), archive_digest)
 
         try:
             created = self.backend.create(
