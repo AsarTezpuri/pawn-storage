@@ -105,10 +105,9 @@ class VerifiedAssetRetrievalService:
         asset_id: str,
         *,
         include_preview: bool = False,
-        allow_trash: bool = False,
     ) -> AssetRetrievalReceipt:
-        if not isinstance(include_preview, bool) or not isinstance(allow_trash, bool):
-            raise ValueError("include_preview and allow_trash must be booleans")
+        if not isinstance(include_preview, bool):
+            raise ValueError("include_preview must be a boolean")
         parsed = AssetId.parse(asset_id)
         if parsed.project_code != self.project_code:
             raise AssetRetrievalError("Asset ID belongs to another project code")
@@ -127,8 +126,8 @@ class VerifiedAssetRetrievalService:
             self._validate_registered_path(record.preview_path, "preview")
         if record.status is AssetStatus.PERMANENTLY_DELETED:
             raise AssetUnavailableError("permanently deleted assets cannot be retrieved")
-        if record.status is AssetStatus.TRASH and not allow_trash:
-            raise AssetUnavailableError("asset is in Trash; explicit allow_trash is required")
+        if record.status is AssetStatus.TRASH:
+            raise AssetUnavailableError("legacy Trash assets are unavailable under the permanent-delete-only policy")
 
         content = self._read_verified(
             asset_id=record.asset_id, role="original",

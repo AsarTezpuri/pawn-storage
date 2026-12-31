@@ -563,26 +563,27 @@ class AcceptApprovalProof:
         return True
 
 
-def test_trash_to_active_restore_moves_original_and_preview_back():
+def test_legacy_trash_asset_restore_is_rejected_before_provider_or_registry_mutation():
     service, records, backend, envelopes, audit, _ = make_service()
-    run(service)
-    restored = run(
-        service, target=AssetStatus.ACTIVE, operation_id="lifecycle-op-0002",
-        expected_asset_revision=2, reason="restore asset",
-        at=NOW + timedelta(seconds=2),
-    )
-    assert restored.status is OperationStatus.AUDIT_COMMITTED
-    assert restored.record.status is AssetStatus.ACTIVE
-    assert restored.record.repository_path == (
-        "assets/restored/original/ts-th.fu.mo.ni-bg-img-2912.0001"
-    )
-    assert restored.record.preview_path == (
-        "assets/restored/preview/ts-th.fu.mo.ni-bg-img-2912.0001"
-    )
-    assert backend.values[restored.record.repository_path] == b"data"
-    assert backend.values[restored.record.preview_path] == b"prv"
-    assert not any(path.startswith("trash/") for path in backend.values)
-    assert len(audit.events) == 2
+    trashed = run(service)
+    assert trashed.record.status is AssetStatus.TRASH
+    original_values = dict(backend.values)
+    original_revision = records.record.revision
+
+    with pytest.raises(InvalidAssetTransitionError, match="not permitted"):
+        run(
+            service, target=AssetStatus.ACTIVE, operation_id="lifecycle-op-0002",
+            expected_asset_revision=2, reason="restore asset",
+            at=NOW + timedelta(seconds=2),
+        )
+
+    assert backend.values == original_values
+    assert backend.create_calls == []
+    assert backend.delete_calls == []
+    assert records.record.revision == original_revision
+    assert records.record.status is AssetStatus.TRASH
+    assert envelopes.items.keys() == {"lifecycle-op-0001"}
+    assert len(audit.events) == 1
 
 
 def test_trash_to_permanently_deleted_requires_creator_approval_and_absence():

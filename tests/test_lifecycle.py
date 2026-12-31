@@ -177,27 +177,19 @@ def test_active_to_trash_requires_dependency_check_and_verified_paths():
     assert trashed.revision == 2
 
 
-def test_trash_and_restore_require_verified_original_and_preview_paths():
+def test_legacy_trash_asset_cannot_be_restored():
     trashed = make_record(
         status=AssetStatus.TRASH,
         repository_path="trash/asset.webp",
         preview_path="trash/preview.webp",
     )
-    with pytest.raises(InvalidAssetTransitionError, match="preview destination"):
+    with pytest.raises(InvalidAssetTransitionError, match="not permitted"):
         transition_asset_record(
             trashed, AssetStatus.ACTIVE, actor_id="creator", reason="restore",
             operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="restore-review",
             dependency_graph=DependencyGraph([trashed]), verified_repository_path="assets/restored.webp",
+            verified_preview_path="previews/restored.webp",
         )
-    restored = transition_asset_record(
-        trashed, AssetStatus.ACTIVE, actor_id="creator", reason="restore",
-        operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="restore-review",
-        dependency_graph=DependencyGraph([trashed]), verified_repository_path="assets/restored.webp",
-        verified_preview_path="previews/restored.webp",
-    )
-    assert restored.status is AssetStatus.ACTIVE
-    assert restored.repository_path == "assets/restored.webp"
-    assert restored.preview_path == "previews/restored.webp"
 
 
 def test_permanent_delete_requires_creator_approval_and_verified_absence_of_all_files():

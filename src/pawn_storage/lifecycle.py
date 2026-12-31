@@ -113,7 +113,6 @@ def transition_asset_record(
 
     allowed_transitions = {
         (AssetStatus.ACTIVE, AssetStatus.TRASH),
-        (AssetStatus.TRASH, AssetStatus.ACTIVE),
         (AssetStatus.ACTIVE, AssetStatus.PERMANENTLY_DELETED),
         (AssetStatus.TRASH, AssetStatus.PERMANENTLY_DELETED),
     }
@@ -138,23 +137,6 @@ def transition_asset_record(
         return replace(
             record,
             status=AssetStatus.TRASH,
-            operation_id=operation_id,
-            repository_path=verified_repository_path,
-            preview_path=verified_preview_path if record.preview_path is not None else None,
-            updated_at=transition_at,
-            revision=record.revision + 1,
-        )
-
-    if record.status is AssetStatus.TRASH and target is AssetStatus.ACTIVE:
-        if not isinstance(verified_repository_path, str) or not verified_repository_path.strip():
-            raise InvalidAssetTransitionError("restore requires a verified active destination path")
-        if record.preview_path is not None and (
-            not isinstance(verified_preview_path, str) or not verified_preview_path.strip()
-        ):
-            raise InvalidAssetTransitionError("restore requires a verified preview destination")
-        return replace(
-            record,
-            status=AssetStatus.ACTIVE,
             operation_id=operation_id,
             repository_path=verified_repository_path,
             preview_path=verified_preview_path if record.preview_path is not None else None,

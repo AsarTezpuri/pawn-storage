@@ -105,23 +105,21 @@ def test_retrieval_skips_preview_read_when_not_requested():
     assert backend.read_calls == ["assets/scene.webp"]
 
 
-def test_trash_requires_explicit_allow_trash():
+def test_legacy_trash_assets_are_never_retrievable():
     record = make_record(status=AssetStatus.TRASH)
     service, backend, _ = make_service(record)
 
-    with pytest.raises(AssetUnavailableError, match="explicit allow_trash"):
+    with pytest.raises(AssetUnavailableError, match="permanent-delete-only"):
         service.retrieve(ASSET_ID)
 
-    receipt = service.retrieve(ASSET_ID, allow_trash=True)
-    assert receipt.content == b"data"
-    assert backend.read_calls == ["assets/scene.webp"]
+    assert backend.read_calls == []
 
 
 def test_permanently_deleted_asset_is_never_retrievable():
     service, backend, _ = make_service(make_record(status=AssetStatus.PERMANENTLY_DELETED))
 
     with pytest.raises(AssetUnavailableError, match="permanently deleted"):
-        service.retrieve(ASSET_ID, allow_trash=True)
+        service.retrieve(ASSET_ID)
 
     assert backend.read_calls == []
 
