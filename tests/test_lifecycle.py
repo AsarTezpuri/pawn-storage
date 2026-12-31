@@ -434,3 +434,38 @@ def test_retry_exhaustion_and_remote_uncertainty_are_typed():
             verified_repository_path="trash/asset.webp",
             verified_preview_path="trash/preview.webp",
         )
+
+
+
+def test_active_asset_can_be_permanently_deleted_with_exact_creator_approval_and_absence_proofs():
+    active = make_record(status=AssetStatus.ACTIVE)
+    operation_id = "lifecycle-op-0001"
+    transition = "active_to_permanently_deleted"
+    approval = CreatorApproval(
+        approval_id="approval-active-delete", project_id=active.project_id,
+        asset_id=active.asset_id, operation_id=operation_id,
+        transition=transition,
+        approver_identity=CreatorIdentity("https://identity.example", "creator-001"),
+        decision=CreatorApprovalDecision.APPROVED, approved_at=NOW,
+        scope="exact_asset_operation", integrity_reference="approval-proof-active-delete",
+    )
+    verified = RegisteredCreatorApprovalVerifier(AcceptingProofVerifier()).verify(
+        approval, registration=make_registration(), asset_id=active.asset_id,
+        operation_id=operation_id, transition=transition,
+        at=NOW + timedelta(seconds=1),
+    )
+    deleted = transition_asset_record(
+        active, AssetStatus.PERMANENTLY_DELETED,
+        actor_id="trusted-host", reason="creator-approved direct cleanup",
+        operation_id=operation_id, transition_at=NOW + timedelta(seconds=2),
+        evidence_reference="remote-absence-active-delete",
+        dependency_graph=DependencyGraph([active]),
+        verified_creator_approval=verified,
+        verified_absence_evidence=(
+            absence_evidence("original", active.repository_path),
+            absence_evidence("preview", active.preview_path),
+        ),
+    )
+    assert deleted.status is AssetStatus.PERMANENTLY_DELETED
+    assert deleted.operation_id == operation_id
+    assert deleted.revision == active.revision + 1

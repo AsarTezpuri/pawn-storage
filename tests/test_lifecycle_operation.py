@@ -1041,3 +1041,38 @@ def test_audit_append_retries_after_readback_outage_with_same_immutable_event_id
     assert audit.append_calls[0] == audit.append_calls[1]
     assert len(backend.create_calls) == 2
     assert len(backend.delete_calls) == 2
+
+
+
+def test_active_to_permanently_deleted_runs_without_a_trash_intermediate():
+    _, records, backend, envelopes, audit, queue = make_service()
+    registration = make_registration()
+    operation_id = "lifecycle-op-0002"
+    approval = CreatorApproval(
+        approval_id="approval-active-delete", project_id="talesmith",
+        asset_id=records.record.asset_id, operation_id=operation_id,
+        transition="active_to_permanently_deleted", approver_identity=IDENTITY,
+        decision=CreatorApprovalDecision.APPROVED, approved_at=NOW,
+        scope="exact_asset_operation", integrity_reference="signed-active-delete-proof",
+    )
+    service = LifecycleOperationCoordinator(
+        project_id="talesmith", record_store=records, envelope_store=envelopes,
+        object_executor=LifecycleObjectExecutor(backend), audit_store=audit,
+        mutation_queue=queue, dependency_graph_loader=lambda: [records.record],
+        destination_path_resolver=lambda record, target, role: f"unused/{role}/{record.asset_id}",
+        project_registration=registration,
+        approval_verifier=RegisteredCreatorApprovalVerifier(AcceptApprovalProof()),
+        clock=lambda: NOW + timedelta(seconds=2),
+    )
+    result = service.execute(
+        asset_id=records.record.asset_id, target=AssetStatus.PERMANENTLY_DELETED,
+        operation_id=operation_id, expected_asset_revision=1,
+        reason="creator-approved direct permanent removal", actor=ACTOR,
+        creator_approval=approval, at=NOW + timedelta(seconds=2),
+    )
+    assert result.status is OperationStatus.AUDIT_COMMITTED
+    assert result.record.status is AssetStatus.PERMANENTLY_DELETED
+    assert backend.values == {}
+    stored = envelopes.load(operation_id)
+    assert stored.envelope.lifecycle_evidence.transition == "active_to_permanently_deleted"
+    assert len(audit.events) == 1
