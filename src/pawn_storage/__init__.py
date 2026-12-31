@@ -160,3 +160,5 @@ __all__ = [
     "GitHubContentsRegistrationStore", "GitHubContentsAssetRecordStore",
     "StoredAssetRecord", "StoredProjectRegistration", "QuotaPolicy",
 ]
+
+from .host_auth_github_replay import GitHubContentsAssertionReplayGuard
