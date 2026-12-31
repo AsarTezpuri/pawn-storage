@@ -44,7 +44,7 @@ CI runs the test suite on pushes and pull requests. Lifecycle and upload orchest
 ## Roadmap and execution tracker
 
 **Last audited:** 2026-12-31  
-**Repository:** `TaleSmith-kaatib/pawn-storage`  
+**Repository:** `TasavvurSmith/pawn-storage`  
 **Default branch:** `main`  
 **Baseline commit:** `3257bb01084b0a5544e54b995fae07858cf891335cef2df36ed5eac730c7d3b0`  
 
@@ -54,14 +54,14 @@ CI runs the test suite on pushes and pull requests. Lifecycle and upload orchest
 
 Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It owns shared code, contracts, validation and orchestration. Each project owns its own asset binaries, authoritative registry, metadata and project-specific state.
 
-- Engine: `TaleSmith-kaatib/pawn-storage`
-- TaleSmith assets/registry: `TaleSmith-kaatib/TS-assets`
+- Engine: `TasavvurSmith/pawn-storage`
+- TaleSmith assets/registry: `TasavvurSmith/TS-assets`
 - Application: TaleSmith
 - Future projects must be supported without hardcoding TaleSmith-specific assumptions into the engine.
 
 ## Current progress snapshot
 
-**Checklist progress: 87.5%** — 120 of 144 items complete, 12 partially complete (counted as half), and 12 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented. PRs #82–#85 now exercise authenticated upload, Trash, restore and creator-approved permanent deletion across the real GitHub Contents HTTP transport and persistence adapters against a stateful fake provider. PR #85 exact-head CI run #52906466520 and post-merge `main` CI run #52906525339 both passed all 464 tests. Remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled live-provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
+**Checklist progress: 87.5%** — 120 of 144 items complete, 12 partially complete (counted as half), and 12 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented. PRs #82–#86 now exercise authenticated upload, Trash, restore and creator-approved permanent deletion across the real GitHub Contents HTTP transport and persistence adapters against a stateful fake provider. PR #85 exact-head CI run #52906466520 and post-merge `main` CI run #52906525339 passed all 464 tests. PR #86 adds fail-closed replay-guard failure-boundary coverage; exact-head CI run #52906943400 and post-merge `main` CI run #52908611746 both passed all 473 tests. Remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled live-provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
 
 ## 2. Approved decisions
 
@@ -107,42 +107,42 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] PR #8 lifecycle reason/fingerprint conformance merged.
 - [x] PR #9 trusted-host lifecycle orchestration design merged.
 - [x] PR #10 trusted-host actor authentication, PR #11 lifecycle coordinator, PR #12 restore/permanent-delete tests, PR #13 registry/audit recovery hardening, PR #14 dependency/approval preflight, PR #15 original-object timeout recovery, PR #16 same-operation replay, PR #17 ambiguous registry-write recovery, PR #18 documentation refresh, PR #19 distinct-operation contention/approval replay tests, PR #20 source-delete recovery/partial-preview tests, PR #21 verified asset retrieval, and PR #22 end-to-end quota-reserved upload pipeline, PR #23 upload failure-injection tests, PR #24 trusted-host project registration resolver, and PR #25 authenticated trusted-host upload entrypoint merged to `main`.
-- [x] PR #11 exact-head test workflow [run #52572175401](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52572175401) passed.
-- [x] PR #12 exact-head full test workflow [run #52572458031](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52572458031) passed; PR #12 squash-merged as `39124ada792780ec16a023c8e9a9a71cd9893f5cfb5c7b64dbb10d0cc1a9b578`.
-- [x] PR #13 exact-head full test workflow [run #52572774777](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52572774777) passed; PR #13 squash-merged as `a535cbdca2433d9e81878c541fa2914661db29db11ba1ef1299b3ec93dfb7186`.
-- [x] PR #14 exact-head full test workflow [run #52573011375](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52573011375) passed; PR #14 squash-merged as `466b8aa5b427a59f6e899aec57bcb8ec9fc1e86ce3bb174cf1e83618237665cb`.
-- [x] PR #15 exact-head full test workflow [run #52573209683](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52573209683) passed; PR #15 squash-merged as `ce264a85e92c7c6f65b5e38f2714a5c624df9293a3cfb6f81dd1ae4025974163`.
-- [x] PR #16 exact-head full test workflow [run #52573421190](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52573421190) passed; PR #16 squash-merged as `d88dc114366375b61183574366f3d8249754c3c8449a39273eced8eee3146544`.
-- [x] Post-merge `main` CI [run #52573516506](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52573516506) passed on the PR #16 merge commit.
-- [x] Post-merge `main` CI [run #52573292879](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52573292879) passed on the PR #15 merge commit.
-- [x] Post-merge `main` CI [run #52574303314](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52574303314) passed on PR #17 merge commit `4fbad9d1`; 300 tests passed.
-- [x] PR #19 exact-head full test workflow [run #52574808673](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52574808673) passed (302 tests); PR #19 squash-merged as `854f407e7a78122805ce2a9bc847dc5b5983098990ee5439bdcd19de8f98fb`.
-- [x] Post-merge `main` CI [run #52574884067](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52574884067) passed on PR #19 merge commit (302 tests).
-- [x] PR #20 exact-head full test workflow [run #52575165315](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52575165315) passed; PR #20 squash-merged as `9b9300bea15c5ee59a803083c8733ca9783d14056af6d48124fa6c1cbba2b457`.
-- [x] Post-merge `main` CI [run #52575255348](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52575255348) passed on PR #20 merge commit (304 tests).
-- [x] PR #21 exact-head full test workflow [run #52575740993](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52575740993) passed (313 tests); PR #21 squash-merged as `22cd935d11b35b89a0371b2efd8ee0487109eeab9f29470e6a4210cc51b85785`.
-- [x] Post-merge `main` CI [run #52575836525](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52575836525) passed on PR #21 merge commit (313 tests).
-- [x] PR #22 exact-head full test workflow [run #52578585623](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52578585623) passed (326 tests); PR #22 squash-merged as `48c35afa677ed9316b27b6a71bcdcd5593b1070d210c7c379d0caf3d0ccf95e1`.
-- [x] Post-merge `main` CI [run #52578692874](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52578692874) passed on PR #22 merge commit (326 tests).
-- [x] PR #23 exact-head full test workflow [run #52579041040](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52579041040) passed (329 tests); PR #23 squash-merged as `a22b6ab150f22d95c8ac8f10dfc60300de89ed747ff1c4ef0acf0ed8302bdf48`.
-- [x] Post-merge `main` CI [run #52579186897](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52579186897) passed on PR #23 merge commit (329 tests). PR #18 was documentation-only and its diff was reviewed before merge.
-- [x] PR #24 exact-head full test workflow [run #52581652634](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52581652634) passed (342 tests); PR #24 squash-merged as `b4096d5f1ed47311ec7b785949d2b6946d93b078bce40cbeac9428cb0f807579`.
-- [x] Post-merge `main` CI [run #52581760206](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52581760206) passed on PR #24 merge commit (342 tests).
-- [x] PR #25 exact-head full test workflow [run #52582398555](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52582398555) passed (349 tests); PR #25 squash-merged as `2acd29dc6cb9e0be5a011673b1f166879b6e82d02e1346514d7a29194671c855`.
-- [x] Post-merge `main` CI [run #52582504680](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52582504680) passed on PR #25 merge commit (349 tests).
-- [x] PR #26 exact-head full CI [run #52582796697](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52582796697) passed (352 tests); PR #26 squash-merged as `aba4171e7a258af0607cf40e614b7ee54cc3c2eaed4ef09ae0690a4e220bd905`.
-- [x] Post-merge `main` CI [run #52583170575](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52583170575) passed on PR #26 merge commit (352 tests).
-- [x] PR #27 exact-head full CI [run #52583453448](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52583453448) passed (357 tests); PR #27 squash-merged as `551119b7f6094d85f2f906d68f19b31e5cde3021de56ec23598b1187ac6814db`.
-- [x] Post-merge `main` CI [run #52583611452](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52583611452) passed on PR #27 merge commit (357 tests).
-- [x] PR #28 exact-head full CI [run #52585827500](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52585827500) passed (361 tests); PR #28 squash-merged as `07eb23fed9a36fa73e6ab958d8c09382171bc0b1281d05be1bcdb6b9b60f16ed`.
-- [x] Post-merge `main` CI [run #52585924123](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52585924123) passed on PR #28 merge commit (361 tests).
-- [x] PR #29 exact-head full CI [run #52586528144](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52586528144) passed (378 tests); PR #29 squash-merged as `3a588d725f9a1a8400232fd4ab9d2b36fc229b6842f99dbad7857dff14320950`.
-- [x] Post-merge `main` CI [run #52586643233](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52586643233) passed on PR #29 merge commit (378 tests).
-- [x] PR #30 exact-head full CI [run #52586910622](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52586910622) passed (379 tests); PR #30 squash-merged as `ff899df554e6900f2d97f8815d76f20d15f77abd9d3d188d7acce4bbe73f8f9f`.
-- [x] Post-merge `main` CI [run #52587041033](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52587041033) passed on PR #30 merge commit (379 tests).
-- [x] PR #31 exact-head full CI [run #52587527940](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52587527940) passed (382 tests); PR #31 squash-merged as `af569aae6cea5054020f1ce0cb8d869418d3d491c89d4f3a9a91a30f86c5ea13`.
-- [x] Post-merge `main` CI [run #52587638151](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52587638151) passed on PR #31 merge commit (382 tests).
-- [x] PR #32 documentation diff reviewed and merged as `917181ad4b5251102205e34c018252e2aa6e8f9e2d2e658a358c5968df3d2fc8`; exact-head CI [run #52587910501](https://github.com/TaleSmith-kaatib/pawn-storage/actions/runs/52587910501) passed (382 tests).
+- [x] PR #11 exact-head test workflow [run #52572175401](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52572175401) passed.
+- [x] PR #12 exact-head full test workflow [run #52572458031](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52572458031) passed; PR #12 squash-merged as `39124ada792780ec16a023c8e9a9a71cd9893f5cfb5c7b64dbb10d0cc1a9b578`.
+- [x] PR #13 exact-head full test workflow [run #52572774777](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52572774777) passed; PR #13 squash-merged as `a535cbdca2433d9e81878c541fa2914661db29db11ba1ef1299b3ec93dfb7186`.
+- [x] PR #14 exact-head full test workflow [run #52573011375](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52573011375) passed; PR #14 squash-merged as `466b8aa5b427a59f6e899aec57bcb8ec9fc1e86ce3bb174cf1e83618237665cb`.
+- [x] PR #15 exact-head full test workflow [run #52573209683](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52573209683) passed; PR #15 squash-merged as `ce264a85e92c7c6f65b5e38f2714a5c624df9293a3cfb6f81dd1ae4025974163`.
+- [x] PR #16 exact-head full test workflow [run #52573421190](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52573421190) passed; PR #16 squash-merged as `d88dc114366375b61183574366f3d8249754c3c8449a39273eced8eee3146544`.
+- [x] Post-merge `main` CI [run #52573516506](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52573516506) passed on the PR #16 merge commit.
+- [x] Post-merge `main` CI [run #52573292879](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52573292879) passed on the PR #15 merge commit.
+- [x] Post-merge `main` CI [run #52574303314](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52574303314) passed on PR #17 merge commit `4fbad9d1`; 300 tests passed.
+- [x] PR #19 exact-head full test workflow [run #52574808673](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52574808673) passed (302 tests); PR #19 squash-merged as `854f407e7a78122805ce2a9bc847dc5b5983098990ee5439bdcd19de8f98fb`.
+- [x] Post-merge `main` CI [run #52574884067](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52574884067) passed on PR #19 merge commit (302 tests).
+- [x] PR #20 exact-head full test workflow [run #52575165315](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52575165315) passed; PR #20 squash-merged as `9b9300bea15c5ee59a803083c8733ca9783d14056af6d48124fa6c1cbba2b457`.
+- [x] Post-merge `main` CI [run #52575255348](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52575255348) passed on PR #20 merge commit (304 tests).
+- [x] PR #21 exact-head full test workflow [run #52575740993](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52575740993) passed (313 tests); PR #21 squash-merged as `22cd935d11b35b89a0371b2efd8ee0487109eeab9f29470e6a4210cc51b85785`.
+- [x] Post-merge `main` CI [run #52575836525](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52575836525) passed on PR #21 merge commit (313 tests).
+- [x] PR #22 exact-head full test workflow [run #52578585623](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52578585623) passed (326 tests); PR #22 squash-merged as `48c35afa677ed9316b27b6a71bcdcd5593b1070d210c7c379d0caf3d0ccf95e1`.
+- [x] Post-merge `main` CI [run #52578692874](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52578692874) passed on PR #22 merge commit (326 tests).
+- [x] PR #23 exact-head full test workflow [run #52579041040](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52579041040) passed (329 tests); PR #23 squash-merged as `a22b6ab150f22d95c8ac8f10dfc60300de89ed747ff1c4ef0acf0ed8302bdf48`.
+- [x] Post-merge `main` CI [run #52579186897](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52579186897) passed on PR #23 merge commit (329 tests). PR #18 was documentation-only and its diff was reviewed before merge.
+- [x] PR #24 exact-head full test workflow [run #52581652634](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52581652634) passed (342 tests); PR #24 squash-merged as `b4096d5f1ed47311ec7b785949d2b6946d93b078bce40cbeac9428cb0f807579`.
+- [x] Post-merge `main` CI [run #52581760206](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52581760206) passed on PR #24 merge commit (342 tests).
+- [x] PR #25 exact-head full test workflow [run #52582398555](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52582398555) passed (349 tests); PR #25 squash-merged as `2acd29dc6cb9e0be5a011673b1f166879b6e82d02e1346514d7a29194671c855`.
+- [x] Post-merge `main` CI [run #52582504680](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52582504680) passed on PR #25 merge commit (349 tests).
+- [x] PR #26 exact-head full CI [run #52582796697](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52582796697) passed (352 tests); PR #26 squash-merged as `aba4171e7a258af0607cf40e614b7ee54cc3c2eaed4ef09ae0690a4e220bd905`.
+- [x] Post-merge `main` CI [run #52583170575](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52583170575) passed on PR #26 merge commit (352 tests).
+- [x] PR #27 exact-head full CI [run #52583453448](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52583453448) passed (357 tests); PR #27 squash-merged as `551119b7f6094d85f2f906d68f19b31e5cde3021de56ec23598b1187ac6814db`.
+- [x] Post-merge `main` CI [run #52583611452](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52583611452) passed on PR #27 merge commit (357 tests).
+- [x] PR #28 exact-head full CI [run #52585827500](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52585827500) passed (361 tests); PR #28 squash-merged as `07eb23fed9a36fa73e6ab958d8c09382171bc0b1281d05be1bcdb6b9b60f16ed`.
+- [x] Post-merge `main` CI [run #52585924123](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52585924123) passed on PR #28 merge commit (361 tests).
+- [x] PR #29 exact-head full CI [run #52586528144](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52586528144) passed (378 tests); PR #29 squash-merged as `3a588d725f9a1a8400232fd4ab9d2b36fc229b6842f99dbad7857dff14320950`.
+- [x] Post-merge `main` CI [run #52586643233](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52586643233) passed on PR #29 merge commit (378 tests).
+- [x] PR #30 exact-head full CI [run #52586910622](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52586910622) passed (379 tests); PR #30 squash-merged as `ff899df554e6900f2d97f8815d76f20d15f77abd9d3d188d7acce4bbe73f8f9f`.
+- [x] Post-merge `main` CI [run #52587041033](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52587041033) passed on PR #30 merge commit (379 tests).
+- [x] PR #31 exact-head full CI [run #52587527940](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52587527940) passed (382 tests); PR #31 squash-merged as `af569aae6cea5054020f1ce0cb8d869418d3d491c89d4f3a9a91a30f86c5ea13`.
+- [x] Post-merge `main` CI [run #52587638151](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52587638151) passed on PR #31 merge commit (382 tests).
+- [x] PR #32 documentation diff reviewed and merged as `917181ad4b5251102205e34c018252e2aa6e8f9e2d2e658a358c5968df3d2fc8`; exact-head CI [run #52587910501](https://github.com/TasavvurSmith/pawn-storage/actions/runs/52587910501) passed (382 tests).
 
 ## 4. Implementation roadmap and outstanding work
 
@@ -216,7 +216,7 @@ Not confirmed as implemented end-to-end on current main:
 
 ## 6. Audit corrections / documentation follow-ups
 
-- [x] Corrected the repository-owner example in `docs/architecture/architecture-baseline.md`; it now identifies `TaleSmith-kaatib/pawn-storage` and labels the document as a historical architecture baseline.
+- [x] Corrected the repository-owner example in `docs/architecture/architecture-baseline.md`; it now identifies `TasavvurSmith/pawn-storage` and labels the document as a historical architecture baseline.
 - [x] Updated the architecture-baseline header to state its historical status, original date and pointer to the README roadmap; it no longer implies the main branch is still on the original draft branch.
 - [x] Verified README, mutation queue implementation and architecture documentation consistently state that process-local serialization is not distributed locking; initial deployment requires one authoritative writer per project.
 - [x] Audited README capability claims against implementation modules and focused tests on `main`; qualified lifecycle recovery wording to distinguish the durable checkpoint baseline and tested failure paths from full recovery/production readiness.
@@ -410,3 +410,6 @@ Not confirmed as implemented end-to-end on current main:
 - **2026-12-31:** PR #84 merged after exact-head CI run #52906206484 passed (464 tests). Extended the composed sandbox test through a second authenticated lifecycle operation that restores the original+preview pair from Trash to registered active roots. Verified both restored object bytes, absence of Trash sources, updated registry status/revision and an `AUDIT_COMMITTED` restore envelope. Exact-head CI passed (464 tests); post-merge `main` CI is pending verification. This remains simulated-provider integration, not live GitHub or production validation. Squash merge: `35cd71ad0edb30efbf9e866de6cb7e330b9e3aad313591533f64326c504eacfa`.
 
 - **2026-12-31:** PR #85 merged after exact-head CI run #52906466520 passed (464 tests). Extended the composed sandbox sequence through a second Trash transition and creator-approved permanent deletion. The approval is bound to the registered creator, project, exact Asset ID, operation ID and transition; the verifier is a deterministic test adapter. Verified original and preview absence, permanently-deleted registry state and terminal `AUDIT_COMMITTED` envelope. No live provider, production credentials or creator assets were used. Post-merge `main` CI run #52906525339 also passed all 464 tests. Squash merge: `a62bef70f42a6923166563386460b9d862d6d429585c5128622584a2f6310585`.
+
+
+- **2026-12-31:** PR #86 merged after exact-head CI run #52906943400 passed (473 tests); post-merge `main` CI run #52908611746 also passed (473 tests). Added replay-guard failure-boundary coverage for create-only hashed markers, duplicate 409/422 responses, ambiguous transport failures, missing acknowledgements, timezone-aware expiry and invalid assertion IDs. These are mocked transport tests, not live GitHub permissions or deployed replay-store validation. Squash merge: `31b935fbfae0b8c77d6a55e8df86587c73ee6a41c6ee6bd3363a6c2c7c849e10`.
