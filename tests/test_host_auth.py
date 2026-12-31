@@ -424,7 +424,6 @@ def test_deployment_key_rotation_accepts_overlap_then_revokes_old_key():
         replay_guard=replay_guard,
         expected_issuer="https://trusted-host.example",
         expected_audience="pawn-storage",
-        clock=lambda: NOW,
     )
 
     old_key_assertion_during_overlap = issuer("host-key-v1").issue(
