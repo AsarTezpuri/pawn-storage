@@ -57,9 +57,9 @@ jobs:
           parent_sha = branch["commit"]["sha"]
           base_tree = branch["commit"]["commit"]["tree"]["sha"]
 
-          archive_info = request("GET", f"{api}/contents/pawn-storage-main.zip?ref=main")
+          archive_info = request("GET", f"{api}/contents/StorageMason-TS-main.zip?ref=main")
           if archive_info.get("type") != "file" or not archive_info.get("content"):
-              raise SystemExit("pawn-storage-main.zip was not found or has no inline content.")
+              raise SystemExit("StorageMason-TS-main.zip was not found or has no inline content.")
           archive_bytes = base64.b64decode(archive_info["content"])
 
           import io
@@ -73,7 +73,7 @@ jobs:
                   if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
                       raise SystemExit(f"Unsafe archive path: {item.filename}")
                   parts = path.parts
-                  if len(parts) < 2 or parts[0] != "pawn-storage-main":
+                  if len(parts) < 2 or parts[0] != "StorageMason-TS-main":
                       raise SystemExit(f"Unexpected archive root: {item.filename}")
                   rel = "/".join(parts[1:])
                   if rel == "README.md" or rel == ".github" or rel.startswith(".github/"):
