@@ -31,6 +31,7 @@ def _canonical_payload(assertion: HostActorAssertion) -> bytes:
         "issued_at": assertion.issued_at.astimezone(timezone.utc).isoformat(),
         "expires_at": assertion.expires_at.astimezone(timezone.utc).isoformat(),
         "authentication_method": assertion.authentication_method,
+        "proof_reference": assertion.proof_reference,
         "host_issuer": assertion.host_issuer,
         "audience": assertion.audience,
         "key_id": assertion.key_id,
