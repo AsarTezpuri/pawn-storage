@@ -2,14 +2,14 @@
 
 **Status:** Historical architecture baseline (Loop 001); implementation has since advanced.  
 **Original date:** 2026-12-29  
-**Current implementation status:** See the repository-root [`plans`](../../plans) tracker. This document preserves the original decisions and design rationale; it is not a live implementation checklist.
+**Current implementation status:** See the repository-root [`README roadmap`](../../README.md#roadmap-and-execution-tracker) tracker. This document preserves the original decisions and design rationale; it is not a live implementation checklist.
 
 ## 1. Purpose
 
 `pawn-storage` is one reusable, project-agnostic storage engine. It manages assets for multiple independently registered projects. It is not a TaleSmith-specific implementation and must not require a separate engine copy for each project.
 
 Examples:
-- Engine repository: `AsarTezpuri/pawn-storage`
+- Engine repository: `TaleSmith-kaatib/pawn-storage`
 - TaleSmith asset repository: `TS-assets`
 - A future Clash of Clans asset repository: `COC-assets`
 
@@ -363,7 +363,7 @@ The repository does not yet establish a trusted always-on server, hosting target
 
 ### 16.7 CI status
 
-This paragraph records the CI state at the time of the original architecture review only. It is historical and superseded: the repository now has a GitHub Actions pytest workflow, and implementation PRs are required to pass exact-head CI before merge. Current CI evidence is recorded in the repository-root `plans` tracker.
+This paragraph records the CI state at the time of the original architecture review only. It is historical and superseded: the repository now has a GitHub Actions pytest workflow, and implementation PRs are required to pass exact-head CI before merge. Current CI evidence is recorded in the repository-root README roadmap.
 
 ### 16.8 Remaining implementation gates
 
@@ -398,4 +398,4 @@ This is an integration direction, not a deployment commitment. The first TaleSmi
 
 ## 18. Repository availability note
 
-The earlier repository audit was time-bound and is no longer a current inventory. The approved repository boundary is now `AsarTezpuri/pawn-storage` for reusable engine code, `AsarTezpuri/TS-assets` for TaleSmith-specific assets and registry state, and TaleSmith for application workflows. Do not infer production initialization, asset population, repository visibility, or credentials from repository existence alone; the current `plans` tracker records which setup and integration gates remain open.
+The earlier repository audit was time-bound and is no longer a current inventory. The approved repository boundary is now `TaleSmith-kaatib/pawn-storage` for reusable engine code, `AsarTezpuri/TS-assets` for TaleSmith-specific assets and registry state, and TaleSmith for application workflows. Do not infer production initialization, asset population, repository visibility, or credentials from repository existence alone; the current README roadmap records which setup and integration gates remain open.
