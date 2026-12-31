@@ -51,7 +51,7 @@ class GitHubContentsHTTPTransport:
         token_provider: GitHubTokenProvider | Callable[[], str],
         *,
         timeout: float = 20.0,
-        user_agent: str = "pawn-storage/0.1",
+        user_agent: str = "storage-mason-ts/0.1",
         opener=None,
     ) -> None:
         if token_provider is None or not (
