@@ -548,5 +548,5 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
     deleted_envelope = envelope_store.load("sandbox-delete-0001")
     assert deleted_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
     with pytest.raises(AssetUnavailableError, match="permanently deleted"):
-        retrieval_service.retrieve(asset_id, include_preview=True, allow_trash=True)
+        retrieval_service.retrieve(asset_id, include_preview=True)
 
