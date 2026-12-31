@@ -71,8 +71,11 @@ class GitHubContentsQuotaReservationStore:
             raise ValueError("path must be a safe repository-relative POSIX path")
         if transport is None or not callable(getattr(transport, "request", None)):
             raise ValueError("transport must provide request(method, url, json=...)")
-        self.project_id = project_id
+        self.owner = owner
+        self.repository = repository
         self.branch = branch
+        self.project_id = project_id
+        self.path = path
         self.transport = transport
         self._url = (
             f"https://api.github.com/repos/{quote(owner, safe='')}/"

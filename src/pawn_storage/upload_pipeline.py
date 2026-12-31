@@ -109,6 +109,21 @@ class AssetUploadCoordinator:
             raise ValueError("quota_admission must be a QuotaAdmissionService")
         if quota_admission.store.project_id != registration.project_id:
             raise AssetUploadProjectError("quota ledger belongs to another project")
+        self._validate_repository_binding(
+            quota_admission.store, registration, "quota ledger store"
+        )
+        quota_path = getattr(quota_admission.store, "path", None)
+        if not isinstance(quota_path, str) or not quota_path.strip():
+            raise AssetUploadProjectError(
+                "quota ledger store must expose its repository-relative path"
+            )
+        if not any(
+            quota_path == root or quota_path.startswith(root.rstrip("/") + "/")
+            for root in registration.required_paths
+        ):
+            raise AssetUploadProjectError(
+                "quota ledger path is outside the project's registered required paths"
+            )
         if quota_admission.policy != registration.quota_policy:
             raise AssetUploadProjectError("quota admission policy does not match project registration")
         if binary_store is None or not all(
