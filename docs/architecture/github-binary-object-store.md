@@ -4,7 +4,7 @@ GitHubContentsBinaryObjectStore stores binary objects in a project asset reposit
 
 ## Contract
 
-- The host supplies an authenticated transport. pawn-storage never reads, stores, prints, or refreshes credentials.
+- The host supplies an authenticated transport. StorageMason-TS never reads, stores, prints, or refreshes credentials.
 - Paths are canonical repository-relative POSIX paths; traversal, absolute paths, backslashes, NUL bytes and .git paths are rejected.
 - Objects are create-only. The Contents API write omits sha; an existing path is treated as a conflict and is never overwritten.
 - After a successful create response, the store reads the remote blob back and verifies byte length and SHA-256.
