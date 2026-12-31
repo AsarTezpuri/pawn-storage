@@ -489,3 +489,25 @@ The legacy Trash status remains readable only as historical registry data eligib
 - **2026-12-31:** Hardened the trusted-host production entrypoint: inventory is now obtained from a trusted injected loader rather than accepted as caller input, and the pipeline runner is injected at service construction rather than supplied per request. The host binds ledger repository coordinates, path and quota policy to registration, then revalidates actor/context immediately before invoking the trusted runner. Tests cover missing inventory and actor expiry during reservation persistence. Actual provider adapters remain deployment-owned.
 
 - **2026-12-31:** PR #103 merged after exact-head CI run #52928206981 passed; post-merge `main` run #52928271273 passed. Added `TrustedHostProductionPipelineService` with trusted inventory loading, constructor-injected runner, registered-project quota-ledger binding and actor/context revalidation before provider callbacks. PR #104 then added a 20-worker concurrency regression: exactly ten 10 MB runs were admitted against the final 100 MB of capacity, ten were rejected before callbacks, and all admitted reservations committed without overbooking. Exact-head CI run #52928523902 and post-merge `main` run #52928589007 passed.
+
+
+## Trusted-host identity and assertion security
+
+The trusted-host boundary has one composition path: a deployment-owned
+session validator returns a typed HostSessionIdentity; the boundary issues a
+short-lived project-scoped HMAC assertion; the storage side verifies the
+signature and claims a durable create-only replay marker in a dedicated
+security-state repository. Secret lookup runs on every key access, allowing
+old/new key overlap during rotation and immediate revocation through the
+secret manager's active-key policy.
+
+The callback session adapter is intentionally not an OIDC implementation.
+Its deployment callback must validate the real session/token using the chosen
+identity-provider SDK, including provider-specific signature, issuer, audience,
+expiry, nonce/state and revocation/session checks. Never construct
+HostSessionIdentity from request JSON, user-supplied headers or an unverified
+JWT decode. The secret callback must read a secret manager; do not store HMAC
+keys in this repository. Use a separate, least-privilege GitHub security-state
+repository for replay markers, with retention beyond assertion expiry plus
+clock-skew allowance. GitHub-backed replay writes are durable create-only
+claims, not a substitute for a general transactional database.
