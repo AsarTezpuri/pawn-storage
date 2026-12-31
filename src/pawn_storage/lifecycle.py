@@ -242,6 +242,8 @@ class AssetLifecycleCoordinator:
         creator_approval: CreatorApproval | None = None,
         verified_absence_evidence: tuple[BinaryObjectAbsenceEvidence, ...] = (),
     ) -> AssetLifecycleReceipt:
+        if target is AssetStatus.TRASH:
+            raise InvalidAssetTransitionError("Trash lifecycle transitions are permanently disabled")
         if not isinstance(operation_id, str) or not _SAFE_OPERATION_ID.fullmatch(operation_id):
             raise ValueError("operation_id must be an 8-128 character safe identifier")
         with self.mutation_queue.hold(self.project_id):
