@@ -195,7 +195,6 @@ class LifecycleOperationCoordinator:
     @staticmethod
     def _transition_name(source: AssetStatus, target: AssetStatus) -> str:
         names = {
-            (AssetStatus.ACTIVE, AssetStatus.TRASH): "active_to_trash",
             (AssetStatus.ACTIVE, AssetStatus.PERMANENTLY_DELETED): "active_to_permanently_deleted",
             (AssetStatus.TRASH, AssetStatus.PERMANENTLY_DELETED): "trash_to_permanently_deleted",
         }
