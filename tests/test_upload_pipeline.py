@@ -73,6 +73,7 @@ class MemoryQuotaStore:
 
 class MemoryCounterStore:
     owner = "AsarTezpuri"
+    path_root = "registry/state/counters"
     repository = "TS-assets"
     branch = "main"
     project_id = "talesmith"
