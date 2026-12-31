@@ -94,6 +94,31 @@ class LifecycleOperationCoordinator:
                     f"{name} {attribute} does not match trusted project registration"
                 )
 
+    @staticmethod
+    def _assert_registered_path(name: str, path: object, registration: ProjectRegistration) -> None:
+        """Reject unsafe paths and paths outside the registered project roots."""
+        if (
+            not isinstance(path, str) or not path or path.startswith("/")
+            or "\\" in path or "\x00" in path
+            or any(part in {"", ".", ".."} for part in path.split("/"))
+            or path.split("/")[0].lower() == ".git"
+        ):
+            raise ValueError(f"{name} must be a safe repository-relative POSIX path")
+        if not any(
+            path == root or path.startswith(root.rstrip("/") + "/")
+            for root in registration.required_paths
+        ):
+            raise ValueError(f"{name} is outside the project's registered required paths")
+
+    @classmethod
+    def _assert_project_store_path_binding(
+        cls, name: str, store: object, attribute: str, registration: ProjectRegistration
+    ) -> None:
+        path = getattr(store, attribute, None)
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError(f"{name} must expose its repository-relative {attribute}")
+        cls._assert_registered_path(f"{name} {attribute}", path, registration)
+
     def __init__(
         self,
         *,
@@ -140,6 +165,15 @@ class LifecycleOperationCoordinator:
                 "binary backend", object_executor.backend, project_registration
             )
             self._assert_project_store_binding("audit_store", audit_store, project_registration)
+            self._assert_project_store_path_binding(
+                "record_store", record_store, "path", project_registration
+            )
+            self._assert_project_store_path_binding(
+                "envelope_store", envelope_store, "root", project_registration
+            )
+            self._assert_project_store_path_binding(
+                "audit_store", audit_store, "root", project_registration
+            )
         self.project_id = project_id
         self.record_store = record_store
         self.envelope_store = envelope_store
@@ -266,11 +300,29 @@ class LifecycleOperationCoordinator:
                 raise AssetProjectMismatchError("asset record belongs to another project")
             if current.asset_id != asset_id:
                 raise AssetRecordNotFoundError("requested Asset ID does not match the loaded record")
+            if self.project_registration is not None:
+                self._assert_registered_path(
+                    "asset original path", current.repository_path, self.project_registration
+                )
+                if current.preview_path is not None:
+                    self._assert_registered_path(
+                        "asset preview path", current.preview_path, self.project_registration
+                    )
             existing = self.envelope_store.load(operation_id)
             if existing is not None:
                 evidence = existing.envelope.lifecycle_evidence
                 if evidence is None or evidence.asset_id != asset_id:
                     raise LifecycleOperationConflictError("operation ID is bound to another request")
+                if self.project_registration is not None:
+                    for item in evidence.objects:
+                        if item.source_path is not None:
+                            self._assert_registered_path(
+                                f"{item.role} source path", item.source_path, self.project_registration
+                            )
+                        if item.destination_path is not None:
+                            self._assert_registered_path(
+                                f"{item.role} destination path", item.destination_path, self.project_registration
+                            )
                 if evidence.expected_asset_revision != expected_asset_revision or evidence.reason != reason:
                     raise LifecycleOperationConflictError("operation ID was reused with different immutable intent")
                 if evidence.to_status != target.value or existing.envelope.actor_id != actor_id:
@@ -328,6 +380,15 @@ class LifecycleOperationCoordinator:
                     self.destination_path_resolver(current, target, "preview")
                     if target is not AssetStatus.PERMANENTLY_DELETED and source_preview is not None else None
                 )
+                if self.project_registration is not None:
+                    if destination_original is not None:
+                        self._assert_registered_path(
+                            "original destination path", destination_original, self.project_registration
+                        )
+                    if destination_preview is not None:
+                        self._assert_registered_path(
+                            "preview destination path", destination_preview, self.project_registration
+                        )
                 objects = (
                     self._unknown_object("original", provider_id, source_original, destination_original,
                                          current.size_bytes, current.sha256, at),
