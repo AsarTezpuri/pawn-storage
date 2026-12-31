@@ -1,4 +1,4 @@
-# pawn-storage Data Model and Workflows
+# StorageMason-TS Data Model and Workflows
 
 **Status:** Architecture companion document for Loop 001  
 **Date:** 2026-12-29
@@ -9,13 +9,13 @@ This document translates the architecture baseline into an initial data contract
 
 | Record | Authoritative location | Notes |
 |---|---|---|
-| Project registration/configuration | `pawn-storage` | Engine-level registration; no secrets |
+| Project registration/configuration | `StorageMason-TS` | Engine-level registration; no secrets |
 | Asset record | Respective project asset repository | One project cannot read another project's records |
 | Asset binary | Respective project asset repository | Current file only is counted in logical quota |
 | Search index | Respective project asset repository | Derived and rebuildable |
 | Preview derivative | Respective project asset repository | Counts toward logical quota |
 | Audit events | Respective project asset repository | Append-only by normal application operations |
-| Engine schemas and code | `pawn-storage` | Shared across projects |
+| Engine schemas and code | `StorageMason-TS` | Shared across projects |
 
 ## 2. Initial repository layout
 
@@ -24,7 +24,7 @@ Use sharded paths; do not put every asset or record in one directory. GitHub's C
 Illustrative layout:
 
 ```text
-TS-assets/
+ResourceMason-TS/
   assets/
     2026/
       12/
