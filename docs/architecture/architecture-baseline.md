@@ -295,7 +295,7 @@ These limits mean the 800 MB logical quota is not a guarantee of physical reposi
 5. Finalize registry file/index layout and concurrency strategy from the prototype.
 6. Define automated tests for ID allocation, quota reservations, duplicate classification, registry reconciliation, dependency protection, Trash accounting and project isolation.
 
-These were gates for beginning runtime implementation. Runtime engine implementation has since begun; the remaining release blockers are tracked in the repository-root `plans` file. Production initialization and destructive live operations remain disabled.
+These were gates for beginning runtime implementation. Runtime engine implementation has since begun; the remaining release blockers are tracked in the repository-root README roadmap. Production initialization and destructive live operations remain disabled.
 
 
 ## 16. Architecture review addendum (2026-12-29)
