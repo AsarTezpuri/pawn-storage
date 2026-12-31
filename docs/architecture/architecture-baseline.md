@@ -1,4 +1,4 @@
-# pawn-storage Architecture Baseline
+# StorageMason-TS Architecture Baseline
 
 **Status:** Historical architecture baseline (Loop 001); implementation has since advanced.  
 **Original date:** 2026-12-29  
@@ -6,18 +6,18 @@
 
 ## 1. Purpose
 
-`pawn-storage` is one reusable, project-agnostic storage engine. It manages assets for multiple independently registered projects. It is not a TaleSmith-specific implementation and must not require a separate engine copy for each project.
+`StorageMason-TS` is one reusable, project-agnostic storage engine. It manages assets for multiple independently registered projects. It is not a TaleSmith-specific implementation and must not require a separate engine copy for each project.
 
 Examples:
-- Engine repository: `TaleSmith-kaatib/pawn-storage`
-- TaleSmith asset repository: `TS-assets`
+- Engine repository: `TasavvurSmith/StorageMason-TS`
+- TaleSmith asset repository: `ResourceMason-TS`
 - A future Clash of Clans asset repository: `COC-assets`
 
 The engine code and project assets remain separate.
 
 ## 2. Repository responsibilities
 
-### 2.1 Engine repository: `pawn-storage`
+### 2.1 Engine repository: `StorageMason-TS`
 
 Owns:
 - Engine source code and shared schemas.
@@ -43,7 +43,7 @@ The engine accesses only the asset repository registered for the requested proje
 
 ## 3. Project registration and configuration
 
-A project must be registered centrally in `pawn-storage` before it can use the engine.
+A project must be registered centrally in `StorageMason-TS` before it can use the engine.
 
 Each registration defines, at minimum:
 - Stable project ID and project code.
@@ -56,7 +56,7 @@ Each registration defines, at minimum:
 
 Initial TaleSmith defaults:
 - Project code: `ts`
-- Asset repository: `TS-assets`
+- Asset repository: `ResourceMason-TS`
 - Logical quota: 800 MB = 800,000,000 bytes (decimal MB; enforcement uses integer bytes).
 - Warnings: 700 MB and 750 MB.
 - Timezone: `Asia/Kolkata`
@@ -388,7 +388,7 @@ Rationale:
 - The dashboard is an optional management interface that talks to the embedded engine through the host application's trusted process boundary. It must not perform privileged GitHub operations directly from client-side code.
 
 Initial implementation direction:
-- Python core package in `pawn-storage`.
+- Python core package in `StorageMason-TS`.
 - Explicit GitHub REST/Git data operations; no generic storage-adapter abstraction.
 - CLI for diagnostics, registry validation, reconciliation and controlled administration.
 - A narrow integration API for host projects.
@@ -398,4 +398,4 @@ This is an integration direction, not a deployment commitment. The first TaleSmi
 
 ## 18. Repository availability note
 
-The earlier repository audit was time-bound and is no longer a current inventory. The approved repository boundary is now `TaleSmith-kaatib/pawn-storage` for reusable engine code, `AsarTezpuri/TS-assets` for TaleSmith-specific assets and registry state, and TaleSmith for application workflows. Do not infer production initialization, asset population, repository visibility, or credentials from repository existence alone; the current README roadmap records which setup and integration gates remain open.
+The earlier repository audit was time-bound and is no longer a current inventory. The approved repository boundary is now `TasavvurSmith/StorageMason-TS` for reusable engine code, `TasavvurSmith/ResourceMason-TS` for TaleSmith-specific assets and registry state, and TaleSmith for application workflows. Do not infer production initialization, asset population, repository visibility, or credentials from repository existence alone; the current README roadmap records which setup and integration gates remain open.
