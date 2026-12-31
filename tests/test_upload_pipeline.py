@@ -380,6 +380,63 @@ def test_project_registration_and_quota_store_must_match():
         )
 
 
+def test_quota_ledger_repository_must_match_project_registration():
+    registration = make_registration()
+    quota_store = MemoryQuotaStore()
+    quota_store.repository = "wrong-assets-repo"
+    admission = QuotaAdmissionService(
+        quota_store, mutation_guard=Guard(), policy=registration.quota_policy,
+    )
+    with pytest.raises(AssetUploadProjectError, match="quota ledger store repository"):
+        AssetUploadCoordinator(
+            registration=registration,
+            allocator=AssetIdAllocator(MemoryCounterStore()),
+            quota_admission=admission,
+            binary_store=MemoryBinaryStore(),
+            record_store_resolver=lambda asset_id: MemoryRecordStore(),
+            binary_path_resolver=lambda asset_id, role: f"assets/{asset_id}.{role}",
+            clock=lambda: NOW,
+        )
+
+
+def test_quota_ledger_path_must_be_inside_registered_project_roots():
+    registration = make_registration()
+    quota_store = MemoryQuotaStore()
+    quota_store.path = "unregistered/quota-reservations.json"
+    admission = QuotaAdmissionService(
+        quota_store, mutation_guard=Guard(), policy=registration.quota_policy,
+    )
+    with pytest.raises(AssetUploadProjectError, match="quota ledger path is outside"):
+        AssetUploadCoordinator(
+            registration=registration,
+            allocator=AssetIdAllocator(MemoryCounterStore()),
+            quota_admission=admission,
+            binary_store=MemoryBinaryStore(),
+            record_store_resolver=lambda asset_id: MemoryRecordStore(),
+            binary_path_resolver=lambda asset_id, role: f"assets/{asset_id}.{role}",
+            clock=lambda: NOW,
+        )
+
+
+def test_quota_ledger_store_without_path_is_rejected():
+    registration = make_registration()
+    quota_store = MemoryQuotaStore()
+    quota_store.path = None
+    admission = QuotaAdmissionService(
+        quota_store, mutation_guard=Guard(), policy=registration.quota_policy,
+    )
+    with pytest.raises(AssetUploadProjectError, match="must expose its repository-relative path"):
+        AssetUploadCoordinator(
+            registration=registration,
+            allocator=AssetIdAllocator(MemoryCounterStore()),
+            quota_admission=admission,
+            binary_store=MemoryBinaryStore(),
+            record_store_resolver=lambda asset_id: MemoryRecordStore(),
+            binary_path_resolver=lambda asset_id, role: f"assets/{asset_id}.{role}",
+            clock=lambda: NOW,
+        )
+
+
 def test_upload_stores_and_paths_must_be_bound_to_registered_project():
     registration = make_registration()
     binary = MemoryBinaryStore()
