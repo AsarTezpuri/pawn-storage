@@ -195,7 +195,6 @@ class LifecycleOperationCoordinator:
     @staticmethod
     def _transition_name(source: AssetStatus, target: AssetStatus) -> str:
         names = {
-            (AssetStatus.ACTIVE, AssetStatus.TRASH): "active_to_trash",
             (AssetStatus.ACTIVE, AssetStatus.PERMANENTLY_DELETED): "active_to_permanently_deleted",
             (AssetStatus.TRASH, AssetStatus.PERMANENTLY_DELETED): "trash_to_permanently_deleted",
         }
@@ -280,6 +279,8 @@ class LifecycleOperationCoordinator:
     ) -> LifecycleOperationResult:
         if not isinstance(actor, AuthenticatedHostActor):
             raise HostActorAuthenticationError("authenticated trusted-host actor context is required")
+        if target is AssetStatus.TRASH:
+            raise InvalidAssetTransitionError("Trash lifecycle transitions are permanently disabled")
         if not isinstance(at, datetime) or at.tzinfo is None or at.utcoffset() is None:
             raise ValueError("at must be timezone-aware")
         if not isinstance(reason, str) or not reason.strip() or len(reason) > 1024:

@@ -157,24 +157,14 @@ def coordinator(record=None, *, project_id="talesmith", max_attempts=3):
     return service, store, queue
 
 
-def test_active_to_trash_requires_dependency_check_and_verified_paths():
+def test_active_to_trash_is_rejected_as_a_lifecycle_target():
     record = make_record()
-    with pytest.raises(InvalidAssetTransitionError, match="dependency"):
+    with pytest.raises(InvalidAssetTransitionError, match="Trash lifecycle transitions are permanently disabled"):
         transition_asset_record(
-            record, AssetStatus.TRASH, actor_id="creator", reason="unused",
-            operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-            verified_repository_path="trash/asset.webp", verified_preview_path="trash/preview.webp",
+            record, AssetStatus.TRASH, actor_id="creator", reason="delete",
+            operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1),
+            evidence_reference="review-1", dependency_graph=DependencyGraph([record]),
         )
-    trashed = transition_asset_record(
-        record, AssetStatus.TRASH, actor_id="creator", reason="no longer needed",
-        operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="dependency-review-1",
-        dependency_graph=DependencyGraph([record]), verified_repository_path="trash/asset.webp",
-        verified_preview_path="trash/preview.webp",
-    )
-    assert trashed.status is AssetStatus.TRASH
-    assert trashed.repository_path == "trash/asset.webp"
-    assert trashed.preview_path == "trash/preview.webp"
-    assert trashed.revision == 2
 
 
 def test_legacy_trash_asset_cannot_be_restored():
@@ -301,132 +291,6 @@ def test_coordinator_requires_exact_registered_creator_approval_for_permanent_de
     assert result.current_record.status is AssetStatus.PERMANENTLY_DELETED
     assert result.current_record.operation_id == "lifecycle-op-0001"
     assert store.record == result.current_record
-
-
-def test_coordinator_fails_closed_when_dependency_snapshot_cannot_be_loaded():
-    store = MemoryStore(make_record())
-    service = AssetLifecycleCoordinator(
-        store, project_id="talesmith", mutation_queue=ProjectMutationQueue(),
-        dependency_graph_loader=lambda: (_ for _ in ()).throw(RuntimeError("catalog unavailable")),
-    )
-    with pytest.raises(AssetDependencyCheckError, match="complete current dependency graph"):
-        service.transition(
-            target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
-            transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-            verified_repository_path="trash/asset.webp",
-            verified_preview_path="trash/preview.webp",
-        )
-    assert store.update_calls == 0
-
-
-def test_coordinator_serializes_and_persists_under_project_queue():
-    service, store, queue = coordinator()
-    result = service.transition(
-        target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
-        transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-        verified_repository_path="trash/asset.webp",
-        verified_preview_path="trash/preview.webp",
-    )
-    assert result.previous_record.status is AssetStatus.ACTIVE
-    assert result.current_record.status is AssetStatus.TRASH
-    assert store.record == result.current_record
-    assert queue._projects == {}
-
-
-def test_ambiguous_remote_write_is_reconciled_by_reading_committed_record():
-    service, store, _ = coordinator()
-    store.failure = "ambiguous"
-    result = service.transition(
-        target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
-        transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-        verified_repository_path="trash/asset.webp",
-        verified_preview_path="trash/preview.webp",
-    )
-    assert result.already_applied is True
-    assert result.current_record.status is AssetStatus.TRASH
-
-
-def test_sha_conflict_reloads_and_retries_without_losing_record():
-    service, store, _ = coordinator()
-    store.failure = "conflict"
-    result = service.transition(
-        target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
-        transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-        verified_repository_path="trash/asset.webp",
-        verified_preview_path="trash/preview.webp",
-    )
-    assert result.current_record.status is AssetStatus.TRASH
-    assert store.update_calls == 2
-
-
-def test_foreign_project_record_is_rejected():
-    service, _, _ = coordinator(make_record(project_id="other-project"))
-    with pytest.raises(AssetProjectMismatchError):
-        service.transition(
-            target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
-            transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-            verified_repository_path="trash/asset.webp",
-            verified_preview_path="trash/preview.webp",
-        )
-
-
-def test_already_applied_transition_is_idempotent():
-    trashed = make_record(
-        status=AssetStatus.TRASH, repository_path="trash/asset.webp",
-        preview_path="trash/preview.webp", operation_id="lifecycle-op-0001", revision=2,
-        updated_at=NOW + timedelta(seconds=1),
-    )
-    service, store, _ = coordinator(trashed)
-    result = service.transition(
-        target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="retry",
-        transition_at=NOW + timedelta(seconds=2), evidence_reference="retry-review",
-    )
-    assert result.already_applied is True
-    assert store.update_calls == 0
-
-
-def test_retry_exhaustion_and_remote_uncertainty_are_typed():
-    service, store, _ = coordinator(max_attempts=1)
-    store.failure = "conflict"
-    with pytest.raises(AssetLifecycleConflictError):
-        service.transition(
-            target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
-            transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-            verified_repository_path="trash/asset.webp",
-            verified_preview_path="trash/preview.webp",
-        )
-
-    class UnreadableStore(MemoryStore):
-        def load(self):
-            raise RegistrationRemoteError("cannot read current state")
-
-    store2 = MemoryStore(make_record())
-    store2.failure = "ambiguous-no-write"
-    uncertain = AssetLifecycleCoordinator(
-        store2, project_id="talesmith", mutation_queue=ProjectMutationQueue(),
-        dependency_graph_loader=lambda: [store2.record] if store2.record is not None else [],
-    )
-    with pytest.raises(AssetLifecycleReconciliationRequiredError):
-        uncertain.transition(
-            target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
-            transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-            verified_repository_path="trash/asset.webp",
-            verified_preview_path="trash/preview.webp",
-        )
-
-    unreadable = UnreadableStore(make_record())
-    unsafe = AssetLifecycleCoordinator(
-        unreadable, project_id="talesmith", mutation_queue=ProjectMutationQueue(),
-        dependency_graph_loader=lambda: [unreadable.record] if unreadable.record is not None else [],
-    )
-    with pytest.raises(RegistrationRemoteError):
-        unsafe.transition(
-            target=AssetStatus.TRASH, operation_id="lifecycle-op-0001", actor_id="creator", reason="archive",
-            transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-            verified_repository_path="trash/asset.webp",
-            verified_preview_path="trash/preview.webp",
-        )
-
 
 
 def test_active_asset_can_be_permanently_deleted_with_exact_creator_approval_and_absence_proofs():
