@@ -12,6 +12,9 @@ import pytest
 
 from pawn_storage.audit import AuditEvent, GitHubContentsAuditEventStore
 from pawn_storage.binary_store import GitHubContentsBinaryObjectStore
+from pawn_storage.operation_envelope import GitHubContentsOperationEnvelopeStore, OperationStatus
+from pawn_storage.lifecycle_objects import LifecycleObjectExecutor
+from pawn_storage.lifecycle_operation import LifecycleOperationCoordinator
 from pawn_storage.persistence import (
     ContentsHTTPError,
     GitHubContentsAssetRecordStore,
@@ -28,8 +31,10 @@ from pawn_storage.quota import QuotaPolicy
 from pawn_storage.quota_admission import MeasuredUsageSnapshot, QuotaAdmissionService
 from pawn_storage.quota_persistence import GitHubContentsQuotaReservationStore
 from pawn_storage.quota_reservations import QuotaReservationStatus
-from pawn_storage.registry import AssetScope
-from pawn_storage.trusted_host import TrustedHostAssetUploadService, TrustedHostProjectResolver
+from pawn_storage.registry import AssetScope, AssetStatus
+from pawn_storage.trusted_host import (
+    TrustedHostAssetUploadService, TrustedHostLifecycleService, TrustedHostProjectResolver,
+)
 from pawn_storage.upload_pipeline import AssetUploadCoordinator
 from pawn_storage.github_transport import GitHubContentsHTTPTransport
 from pawn_storage.github_assertion_replay import GitHubContentsHostAssertionReplayGuard
@@ -275,7 +280,7 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
     now = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
     registration = replace(
         make_registration(),
-        required_paths=("assets", "previews", "registry"),
+        required_paths=("assets", "previews", "registry", "operations", "audit"),
     )
     registration_store = GitHubContentsRegistrationStore(
         owner="example", repository="sample-assets",
@@ -407,4 +412,60 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
     assert constructed["binary_store"].read(f"previews/{asset_id}.jpg") == b"verified preview bytes"
     # Registration, quota ledger, Asset ID counter, registry record and two binaries.
     assert len(api.files) == 6
+
+    # Continue through the authenticated lifecycle entrypoint using the same real
+    # Contents transport and adapters: move original + preview into Trash.
+    record_store = constructed["record_stores"][asset_id]
+    envelope_store = GitHubContentsOperationEnvelopeStore(
+        owner=registration.repository_owner,
+        repository=registration.repository_name,
+        branch=registration.default_branch,
+        transport=transport,
+    )
+    audit_store = GitHubContentsAuditEventStore(
+        owner=registration.repository_owner,
+        repository=registration.repository_name,
+        branch=registration.default_branch,
+        transport=transport,
+    )
+    lifecycle_coordinator = LifecycleOperationCoordinator(
+        project_id=registration.project_id,
+        record_store=record_store,
+        envelope_store=envelope_store,
+        object_executor=LifecycleObjectExecutor(constructed["binary_store"]),
+        audit_store=audit_store,
+        mutation_queue=queue,
+        dependency_graph_loader=lambda: [record_store.load().record],
+        destination_path_resolver=lambda record, target, role: f"trash/{asset_id}.{role}.bin",
+        project_registration=registration,
+        clock=lambda: now,
+    )
+    lifecycle_service = TrustedHostLifecycleService(
+        project_resolver=project_resolver,
+        coordinator_factory=lambda context: lifecycle_coordinator,
+        clock=lambda: now,
+    )
+    lifecycle_result = lifecycle_service.execute(
+        actor,
+        asset_id=asset_id,
+        target=AssetStatus.TRASH,
+        operation_id="sandbox-lifecycle-0001",
+        expected_asset_revision=1,
+        reason="sandbox lifecycle integration test",
+    )
+
+    assert lifecycle_result.record.status is AssetStatus.TRASH
+    assert lifecycle_result.status is OperationStatus.AUDIT_COMMITTED
+    assert record_store.load().record == lifecycle_result.record
+    assert constructed["binary_store"].read(f"trash/{asset_id}.original.bin") == b"verified original bytes"
+    assert constructed["binary_store"].read(f"trash/{asset_id}.preview.bin") == b"verified preview bytes"
+    with pytest.raises(ContentsHTTPError) as original_absent:
+        constructed["binary_store"].read(f"assets/{asset_id}.bin")
+    assert original_absent.value.status_code == 404
+    with pytest.raises(ContentsHTTPError) as preview_absent:
+        constructed["binary_store"].read(f"previews/{asset_id}.jpg")
+    assert preview_absent.value.status_code == 404
+    stored_envelope = envelope_store.load("sandbox-lifecycle-0001")
+    assert stored_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
+    assert len(api.files) == 8
 
