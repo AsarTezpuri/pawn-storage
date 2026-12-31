@@ -16,8 +16,8 @@ IDENTITY = CreatorIdentity("https://identity.example", "creator-001")
 
 def registration(identity=IDENTITY):
     return ProjectRegistration(
-        project_id="talesmith", project_code="ts", repository_owner="AsarTezpuri",
-        repository_name="TS-assets", default_branch="main",
+        project_id="talesmith", project_code="ts", repository_owner="TasavvurSmith",
+        repository_name="ResourceMason-TS", default_branch="main",
         required_paths=("assets", "previews", "registry/records", "registry/indexes",
                         "registry/state", "audit", "operations/envelopes",
                         "operations/manifests", "operations/bulk-results"),
@@ -145,5 +145,5 @@ def test_invalid_asset_id_error_is_project_agnostic():
             approved_at=NOW, scope="exact_asset_operation",
             integrity_reference="proof-reference",
         )
-    assert "TS-assets" not in str(raised.value)
+    assert "ResourceMason-TS" not in str(raised.value)
     assert "TaleSmith" not in str(raised.value)
