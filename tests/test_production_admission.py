@@ -67,7 +67,7 @@ def make_service(store=None):
     selected = store or MemoryStore()
     guard = Guard()
     admission = QuotaAdmissionService(selected, mutation_guard=guard)
-    return ProductionPipelineAdmissionService(admission), selected, guard
+    return ProductionPipelineAdmissionService(admission, clock=lambda: NOW), selected, guard
 
 
 def snapshot(usage=100, *, verified_at=NOW):
