@@ -467,3 +467,6 @@ The legacy Trash status remains readable as historical registry data and eligibl
 
 
 - **2026-12-31:** Runtime migration slice: disabled Trash → Active restore at both the lifecycle transition and composed coordinator boundary; removed the public `allow_trash` retrieval override so legacy Trash records cannot be read. Legacy Trash records remain eligible for creator-approved permanent deletion to support safe cleanup. Added unit and composed-operation regressions proving restore is rejected before provider/registry mutation and Trash retrieval performs no binary read. Active → Trash legacy writes, ZIP export-before-delete, quota hard-lock/admission and durable reservation work remain open.
+
+
+- **2026-12-31:** Extended the composed trusted-host integration test to exercise direct Active → Permanently Deleted cleanup through the authenticated entrypoint and real GitHub Contents HTTP transport. Creator approval is bound to the registered creator, exact Asset ID and operation; both original and preview absence are verified before the registry tombstone and audit commit. The integration remains a simulated provider test, not live production authorization.
