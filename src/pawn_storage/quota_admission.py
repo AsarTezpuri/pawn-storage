@@ -29,9 +29,15 @@ class MeasuredUsageSnapshot:
     preview_bytes: int
     source_ref: str
     verified_at: datetime
+    metadata_bytes: int = 0
+    archive_bytes: int = 0
+    final_video_bytes: int = 0
 
     def __post_init__(self) -> None:
-        for name in ("active_asset_bytes", "trash_asset_bytes", "preview_bytes"):
+        for name in (
+            "active_asset_bytes", "trash_asset_bytes", "preview_bytes",
+            "metadata_bytes", "archive_bytes", "final_video_bytes",
+        ):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise ValueError(f"{name} must be a non-negative integer number of bytes")
@@ -42,7 +48,10 @@ class MeasuredUsageSnapshot:
 
     @property
     def measured_bytes(self) -> int:
-        return self.active_asset_bytes + self.trash_asset_bytes + self.preview_bytes
+        return (
+            self.active_asset_bytes + self.trash_asset_bytes + self.preview_bytes
+            + self.metadata_bytes + self.archive_bytes + self.final_video_bytes
+        )
 
 
 class QuotaAdmissionError(Exception):
