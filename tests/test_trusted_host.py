@@ -33,8 +33,8 @@ def registration(**changes):
     values = dict(
         project_id="talesmith",
         project_code="ts",
-        repository_owner="AsarTezpuri",
-        repository_name="TS-assets",
+        repository_owner="TasavvurSmith",
+        repository_name="ResourceMason-TS",
         default_branch="main",
         required_paths=("assets", "previews", "registry/records", "registry/state", "audit", "operations"),
         quota_policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
@@ -54,8 +54,8 @@ class RegistrationStore:
         self.stored = stored
         self.error = error
         self.calls = 0
-        self.owner = binding.get("owner", "AsarTezpuri")
-        self.repository = binding.get("repository", "TS-assets")
+        self.owner = binding.get("owner", "TasavvurSmith")
+        self.repository = binding.get("repository", "ResourceMason-TS")
         self.branch = binding.get("branch", "main")
         self.path = binding.get("path", "registry/project.json")
 
@@ -70,8 +70,8 @@ def resolver(store, **changes):
     values = dict(
         store=store,
         project_id="talesmith",
-        repository_owner="AsarTezpuri",
-        repository_name="TS-assets",
+        repository_owner="TasavvurSmith",
+        repository_name="ResourceMason-TS",
         default_branch="main",
         registration_path="registry/project.json",
         clock=lambda: NOW,
@@ -398,8 +398,8 @@ def test_registration_path_must_be_safe_and_repository_relative():
 
 class ProductionQuotaStore:
     project_id = "talesmith"
-    owner = "AsarTezpuri"
-    repository = "TS-assets"
+    owner = "TasavvurSmith"
+    repository = "ResourceMason-TS"
     branch = "main"
     path = "registry/state/quota-reservations.json"
 
