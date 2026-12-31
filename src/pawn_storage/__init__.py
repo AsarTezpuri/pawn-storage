@@ -15,7 +15,7 @@ from .quota_admission import (
     QuotaAdmissionResult, QuotaAdmissionService, QuotaExceededError,
     QuotaOperationAlreadyResolvedError, StaleUsageSnapshotError,
 )
-from .mutation_queue import ProjectMutationQueue
+from .mutation_queue import ProjectMutationQueue, build_process_local_mutation_guard_factory
 from .host_auth_hmac import HMACHostActorProofVerifier, HostAssertionKeyResolver, HostAssertionReplayGuard, sign_host_actor_assertion
 from .host_auth_key_provider import CallbackHostAssertionKeyResolver
 from .host_auth_issuer import HMACHostActorAssertionIssuer, HostActorAssertionIssuanceError
@@ -122,7 +122,7 @@ __all__ = [
     "GitHubContentsQuotaReservationStore", "StoredQuotaReservationLedger",
     "MeasuredUsageSnapshot", "MissingUsageSnapshotError", "QuotaAdmissionConflictError",
     "QuotaAdmissionResult", "QuotaAdmissionService", "QuotaExceededError",
-    "QuotaOperationAlreadyResolvedError", "StaleUsageSnapshotError", "ProjectMutationQueue",
+    "QuotaOperationAlreadyResolvedError", "StaleUsageSnapshotError", "ProjectMutationQueue", "build_process_local_mutation_guard_factory",
     "HostActorAssertion", "AuthenticatedHostActor", "HostActorAuthenticationError",
     "HostActorProofVerifier", "TrustedHostActorAuthenticator",
     "HMACHostActorProofVerifier", "HostAssertionKeyResolver", "HostAssertionReplayGuard", "sign_host_actor_assertion",
