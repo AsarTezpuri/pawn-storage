@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import threading
 
 import pytest
 
@@ -215,3 +217,67 @@ def test_lost_commit_acknowledgement_is_reconciled_by_durable_readback():
     )
     assert result.result == "complete"
     assert store.ledger.reservations[0].status is QuotaReservationStatus.COMMITTED
+
+
+
+def test_concurrent_production_runs_reserve_before_callbacks_without_overbooking():
+    class ThreadSafeGuard:
+        def __init__(self):
+            self.entered = 0
+            self.lock = threading.Lock()
+
+        def __enter__(self):
+            self.lock.acquire()
+            self.entered += 1
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            self.lock.release()
+            return False
+
+    workers = 20
+    store = MemoryStore()
+    guard = ThreadSafeGuard()
+    quota = QuotaAdmissionService(store, mutation_guard=guard)
+    service = ProductionPipelineAdmissionService(quota, clock=lambda: NOW)
+    measured = snapshot(700_000_000)
+    start = threading.Barrier(workers)
+    callbacks = []
+    callback_lock = threading.Lock()
+
+    def run(index):
+        start.wait(timeout=5)
+
+        def pipeline(admission):
+            with callback_lock:
+                callbacks.append(admission.reservation.operation_id)
+            return (
+                f"mp4-{index}",
+                ProductionPipelineCompletion(9_000_000, f"verified-output-{index}"),
+            )
+
+        try:
+            return service.execute(
+                f"prod-pipeline-{index:04d}",
+                estimate=estimate(10_000_000),
+                snapshot=measured,
+                now=NOW,
+                run_pipeline=pipeline,
+            )
+        except QuotaExceededError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        results = list(executor.map(run, range(workers)))
+
+    admitted = [item for item in results if item is not None]
+    committed_bytes = sum(
+        item.size_bytes for item in store.ledger.reservations
+        if item.status is QuotaReservationStatus.COMMITTED
+    )
+    assert len(admitted) == 10
+    assert len(callbacks) == 10
+    assert len(store.ledger.reservations) == 10
+    assert committed_bytes == 100_000_000
+    assert store.ledger.reserved_bytes == 0
+    assert guard.entered >= workers
