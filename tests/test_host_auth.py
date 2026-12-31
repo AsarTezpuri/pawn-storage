@@ -178,7 +178,7 @@ def test_hmac_verifier_accepts_valid_signature_and_claims_assertion_once():
     assert verifier.verify(signed) is False
 
 
-@pytest.mark.parametrize("claim", ["host_issuer", "audience", "project_id", "key_id"])
+@pytest.mark.parametrize("claim", ["host_issuer", "audience", "project_id", "key_id", "proof_reference"])
 def test_hmac_verifier_rejects_tampered_signed_claims(claim):
     signed = signed_assertion()
     changes = {
@@ -186,6 +186,7 @@ def test_hmac_verifier_rejects_tampered_signed_claims(claim):
         "audience": "other-service",
         "project_id": "other-project",
         "key_id": "unknown-key",
+        "proof_reference": "forged-audit-reference",
     }
     changed = HostActorAssertion(
         assertion_id=signed.assertion_id,
@@ -194,7 +195,7 @@ def test_hmac_verifier_rejects_tampered_signed_claims(claim):
         issued_at=signed.issued_at,
         expires_at=signed.expires_at,
         authentication_method=signed.authentication_method,
-        proof_reference=signed.proof_reference,
+        proof_reference=changes.get("proof_reference", signed.proof_reference),
         host_issuer=changes.get("host_issuer", signed.host_issuer),
         audience=changes.get("audience", signed.audience),
         key_id=changes.get("key_id", signed.key_id),
@@ -447,3 +448,29 @@ def test_deployment_key_rotation_accepts_overlap_then_revokes_old_key():
         issuer("host-key-v1").issue(
             actor_identity=IDENTITY, project_id="talesmith", authentication_method="oidc"
         )
+
+
+
+def test_hmac_authentication_fails_closed_when_key_store_or_replay_store_is_unavailable():
+    class BrokenKeyResolver:
+        def get_key(self, key_id):
+            raise TimeoutError("secret manager unavailable")
+
+    class BrokenReplayGuard:
+        def claim_once(self, assertion_id, expires_at):
+            raise TimeoutError("replay store unavailable")
+
+    for resolver, replay in (
+        (BrokenKeyResolver(), ReplayGuard()),
+        (KeyResolver(), BrokenReplayGuard()),
+    ):
+        verifier = HMACHostActorProofVerifier(
+            key_resolver=resolver,
+            replay_guard=replay,
+            expected_issuer="https://trusted-host.example",
+            expected_audience="pawn-storage",
+        )
+        with pytest.raises(HostActorAuthenticationError, match="proof verification failed"):
+            TrustedHostActorAuthenticator(verifier).authenticate(
+                signed_assertion(), project_id="talesmith", at=NOW
+            )
