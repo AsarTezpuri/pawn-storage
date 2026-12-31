@@ -15,6 +15,8 @@ from pawn_storage.archive_deletion import (
 from pawn_storage.registry import (
     AssetRecord, AssetScope, AssetStatus, DuplicateMetadata,
 )
+from pawn_storage.quota_admission import MeasuredUsageSnapshot, QuotaAdmissionService, QuotaExceededError
+from pawn_storage.quota_reservations import QuotaReservationLedger, QuotaReservationStatus
 
 NOW = datetime(2026, 12, 31, 8, 0, tzinfo=timezone.utc)
 
@@ -318,3 +320,169 @@ def test_archive_export_retries_after_create_acknowledgement_loss_by_exact_readb
     assert result.verification_method == "provider_readback_zip_crc_inventory_and_member_sha256"
     assert store.values["assets/scene.webp"] == b"data"
     assert store.values["previews/scene.webp"] == b"prv"
+
+
+
+class _ArchiveQuotaGuard:
+    def __enter__(self):
+        return self
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+
+class _ArchiveQuotaStore:
+    project_id = "talesmith"
+
+    def __init__(self):
+        self.ledger = None
+        self.blob_sha = "quota-0"
+        self.revision = 0
+
+    def load(self):
+        if self.ledger is None:
+            return None
+        return SimpleNamespace(ledger=self.ledger, blob_sha=self.blob_sha)
+
+    def create(self, ledger, *, message):
+        self.ledger = ledger
+        self.revision += 1
+        self.blob_sha = f"quota-{self.revision}"
+        return self.blob_sha
+
+    def update(self, ledger, *, expected_sha, message):
+        if expected_sha != self.blob_sha:
+            from pawn_storage.quota_persistence import QuotaLedgerConflictError
+            raise QuotaLedgerConflictError("stale quota ledger")
+        self.ledger = ledger
+        self.revision += 1
+        self.blob_sha = f"quota-{self.revision}"
+        return self.blob_sha
+
+
+def _archive_quota(store_usage=0):
+    quota_store = _ArchiveQuotaStore()
+    admission = QuotaAdmissionService(
+        quota_store, mutation_guard=_ArchiveQuotaGuard(),
+    )
+    snapshot_value = MeasuredUsageSnapshot(
+        store_usage, 0, 0, "commit:inventory", NOW,
+    )
+    return admission, quota_store, lambda: snapshot_value
+
+
+def _archive_delete_coordinator(store, record):
+    registration = SimpleNamespace(
+        project_id="talesmith",
+        required_paths=("assets", "previews", "registry", "operations"),
+    )
+
+    class RecordStore:
+        def load(self):
+            return SimpleNamespace(record=record)
+
+    class Coordinator:
+        project_id = "talesmith"
+        project_registration = registration
+        object_executor = SimpleNamespace(backend=store)
+        record_store = RecordStore()
+
+        def __init__(self):
+            self.calls = []
+
+        def execute(self, **kwargs):
+            self.calls.append(kwargs)
+            return "deleted"
+
+    return Coordinator()
+
+
+def test_quota_aware_archive_reserves_exact_bytes_before_provider_create_and_commits_after_readback():
+    store = backend()
+    admission, quota_store, snapshot_loader = _archive_quota()
+    record = make_record()
+
+    class OrderedBackend(FakeArchiveBackend):
+        def create(self, path, content, *, message):
+            assert quota_store.ledger is not None
+            reservation = quota_store.ledger.reservations[0]
+            assert reservation.status is QuotaReservationStatus.RESERVED
+            assert reservation.size_bytes == len(content)
+            return super().create(path, content, message=message)
+
+    ordered_store = OrderedBackend(store.values)
+    coordinator = _archive_delete_coordinator(ordered_store, record)
+    service = ArchiveBeforeDeleteService(
+        coordinator=coordinator,
+        exporter=VerifiedAssetArchiveExporter(ordered_store),
+        quota_admission=admission,
+        usage_snapshot_loader=snapshot_loader,
+        clock=lambda: NOW,
+    )
+    result = service.execute(
+        asset_id=record.asset_id, target=AssetStatus.PERMANENTLY_DELETED,
+        operation_id="quota-archive-0001", expected_asset_revision=record.revision,
+        reason="creator-approved cleanup", actor=object(), at=NOW,
+        creator_approval=object(), archive_path="operations/bulk-results/quota-archive-0001.zip",
+    )
+    reservation = quota_store.ledger.reservations[0]
+    assert reservation.status is QuotaReservationStatus.COMMITTED
+    assert reservation.size_bytes == result.archive.size_bytes
+    assert reservation.resolution_evidence == (
+        f"archive-sha256:{result.archive.sha256};size:{result.archive.size_bytes}"
+    )
+    assert len(coordinator.calls) == 1
+
+
+def test_quota_full_blocks_archive_create_and_permanent_deletion():
+    store = backend()
+    admission, quota_store, snapshot_loader = _archive_quota(800_000_000)
+    record = make_record()
+    coordinator = _archive_delete_coordinator(store, record)
+    service = ArchiveBeforeDeleteService(
+        coordinator=coordinator,
+        exporter=VerifiedAssetArchiveExporter(store),
+        quota_admission=admission,
+        usage_snapshot_loader=snapshot_loader,
+        clock=lambda: NOW,
+    )
+    with pytest.raises(QuotaExceededError):
+        service.execute(
+            asset_id=record.asset_id, target=AssetStatus.PERMANENTLY_DELETED,
+            operation_id="quota-archive-0002", expected_asset_revision=record.revision,
+            reason="creator-approved cleanup", actor=object(), at=NOW,
+            creator_approval=object(), archive_path="operations/bulk-results/quota-archive-0002.zip",
+        )
+    assert store.created == []
+    assert coordinator.calls == []
+    assert quota_store.ledger is None
+
+
+def test_uncertain_archive_write_keeps_quota_reserved_for_reconciliation():
+    class UncertainCreateBackend(FakeArchiveBackend):
+        def create(self, path, content, *, message):
+            raise TimeoutError("unknown provider outcome")
+
+    store = UncertainCreateBackend({
+        "assets/scene.webp": b"data", "previews/scene.webp": b"prv",
+    })
+    admission, quota_store, snapshot_loader = _archive_quota()
+    record = make_record()
+    coordinator = _archive_delete_coordinator(store, record)
+    service = ArchiveBeforeDeleteService(
+        coordinator=coordinator,
+        exporter=VerifiedAssetArchiveExporter(store),
+        quota_admission=admission,
+        usage_snapshot_loader=snapshot_loader,
+        clock=lambda: NOW,
+    )
+    with pytest.raises(AssetArchiveError, match="source assets must remain untouched"):
+        service.execute(
+            asset_id=record.asset_id, target=AssetStatus.PERMANENTLY_DELETED,
+            operation_id="quota-archive-0003", expected_asset_revision=record.revision,
+            reason="creator-approved cleanup", actor=object(), at=NOW,
+            creator_approval=object(), archive_path="operations/bulk-results/quota-archive-0003.zip",
+        )
+    reservation = quota_store.ledger.reservations[0]
+    assert reservation.status is QuotaReservationStatus.RECONCILIATION_REQUIRED
+    assert store.values["assets/scene.webp"] == b"data"
+    assert coordinator.calls == []
