@@ -38,8 +38,8 @@ class CallbackHostSessionValidator:
         self._validate = validate
 
     def validate_session(self, session: object) -> HostSessionIdentity:
-        if session is None:
-            raise HostSessionValidationError("an authenticated host session is required")
+        if session is None or (isinstance(session, str) and not session.strip()) or (isinstance(session, bytes) and not session.strip()):
+            raise HostSessionValidationError("a non-empty authenticated host session is required")
         try:
             result = self._validate(session)
         except Exception as exc:
