@@ -17,7 +17,12 @@ _PROJECT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{1,62}$")
 _TRANSITIONS = {
     "active_to_trash": ("active", "trash"),
     "trash_to_active": ("trash", "active"),
+    "active_to_permanently_deleted": ("active", "permanently_deleted"),
     "trash_to_permanently_deleted": ("trash", "permanently_deleted"),
+}
+_PERMANENT_DELETE_TRANSITIONS = {
+    "active_to_permanently_deleted",
+    "trash_to_permanently_deleted",
 }
 
 
@@ -216,7 +221,7 @@ class LifecycleOperationEvidence:
         if {item.role for item in self.objects} != {"original", "preview"}:
             raise ValueError("lifecycle evidence requires exactly one original and one preview entry")
         for item in self.objects:
-            if self.transition == "trash_to_permanently_deleted":
+            if self.transition in _PERMANENT_DELETE_TRANSITIONS:
                 if item.role == "original" and item.result not in {"absent_verified", "unknown"}:
                     raise ValueError("permanent deletion requires original absence proof or unknown outcome")
                 if item.role == "preview" and item.result not in {"absent_verified", "unknown", "intentionally_absent"}:
@@ -234,7 +239,7 @@ class LifecycleOperationEvidence:
                     item.object_path != item.destination_path or not item.source_path or not item.destination_path
                 ):
                     raise ValueError("present lifecycle object evidence must bind source and destination paths")
-        if self.transition == "trash_to_permanently_deleted":
+        if self.transition in _PERMANENT_DELETE_TRANSITIONS:
             if not isinstance(self.approval, CreatorApproval):
                 raise ValueError("permanent deletion requires creator approval evidence")
             if (

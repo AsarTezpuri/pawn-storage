@@ -59,8 +59,11 @@ class CreatorApproval:
             raise ValueError("approval asset_id must be a canonical Asset ID") from exc
         if not isinstance(self.operation_id, str) or not _SAFE_ID.fullmatch(self.operation_id):
             raise ValueError("approval operation_id must be an 8-128 character safe identifier")
-        if self.transition != "trash_to_permanently_deleted":
-            raise ValueError("creator approval is only valid for Trash to Permanently Deleted")
+        if self.transition not in {
+            "active_to_permanently_deleted",
+            "trash_to_permanently_deleted",
+        }:
+            raise ValueError("creator approval is only valid for direct or legacy permanent deletion")
         if not isinstance(self.approver_identity, CreatorIdentity):
             raise ValueError("approver_identity must be a CreatorIdentity")
         if not isinstance(self.decision, CreatorApprovalDecision):

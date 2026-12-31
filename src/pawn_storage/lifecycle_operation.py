@@ -197,6 +197,7 @@ class LifecycleOperationCoordinator:
         names = {
             (AssetStatus.ACTIVE, AssetStatus.TRASH): "active_to_trash",
             (AssetStatus.TRASH, AssetStatus.ACTIVE): "trash_to_active",
+            (AssetStatus.ACTIVE, AssetStatus.PERMANENTLY_DELETED): "active_to_permanently_deleted",
             (AssetStatus.TRASH, AssetStatus.PERMANENTLY_DELETED): "trash_to_permanently_deleted",
         }
         try:

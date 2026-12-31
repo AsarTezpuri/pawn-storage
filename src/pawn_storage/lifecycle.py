@@ -114,6 +114,7 @@ def transition_asset_record(
     allowed_transitions = {
         (AssetStatus.ACTIVE, AssetStatus.TRASH),
         (AssetStatus.TRASH, AssetStatus.ACTIVE),
+        (AssetStatus.ACTIVE, AssetStatus.PERMANENTLY_DELETED),
         (AssetStatus.TRASH, AssetStatus.PERMANENTLY_DELETED),
     }
     if (record.status, target) not in allowed_transitions:
@@ -161,7 +162,7 @@ def transition_asset_record(
             revision=record.revision + 1,
         )
 
-    if record.status is AssetStatus.TRASH and target is AssetStatus.PERMANENTLY_DELETED:
+    if record.status in {AssetStatus.ACTIVE, AssetStatus.TRASH} and target is AssetStatus.PERMANENTLY_DELETED:
         if not isinstance(verified_creator_approval, VerifiedCreatorApproval):
             raise InvalidAssetTransitionError("permanent deletion requires verified registered-creator approval")
         approval = verified_creator_approval.approval
@@ -169,7 +170,7 @@ def transition_asset_record(
             approval.project_id != record.project_id
             or approval.asset_id != record.asset_id
             or approval.operation_id != operation_id
-            or approval.transition != "trash_to_permanently_deleted"
+            or approval.transition != f"{record.status.value}_to_permanently_deleted"
             or approval.decision.value != "approved"
         ):
             raise InvalidAssetTransitionError("verified creator approval is not bound to this exact asset operation")
@@ -306,7 +307,7 @@ class AssetLifecycleCoordinator:
                             registration=self.project_registration,
                             asset_id=current.asset_id,
                             operation_id=operation_id,
-                            transition="trash_to_permanently_deleted",
+                            transition=f"{current.status.value}_to_permanently_deleted",
                             at=transition_at,
                         )
                     except CreatorApprovalError as exc:
