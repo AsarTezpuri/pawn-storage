@@ -137,3 +137,73 @@ def test_build_returns_production_entrypoint_with_factory_owned_callbacks():
     assert service.pipeline_runner is factory.pipeline_runner
     assert service.usage_snapshot_loader.__name__ == "<lambda>"
     assert service.admission_service_factory == factory.build_admission_service
+
+
+class BinaryBackend:
+    provider_id = "github-contents"
+
+    def read(self, path):
+        raise FileNotFoundError(path)
+
+    def create(self, path, content, *, message):
+        raise AssertionError("construction tests must not create archives")
+
+
+class ObjectExecutor:
+    def __init__(self):
+        self.backend = BinaryBackend()
+
+
+class RecordStore:
+    def load(self):
+        return None
+
+
+class LifecycleCoordinator:
+    def __init__(self, project):
+        self.project_id = project.project_id
+        self.project_registration = project
+        self.record_store = RecordStore()
+        self.object_executor = ObjectExecutor()
+
+    def execute(self, **kwargs):
+        return kwargs
+
+
+def test_archive_lifecycle_factory_wraps_only_matching_trusted_coordinator():
+    factory, guards = make_factory()
+    context = factory.project_resolver.load_active()
+    coordinator = LifecycleCoordinator(context.registration)
+    wrapped_factory = factory.wrap_lifecycle_coordinator_factory(
+        lambda selected: coordinator
+    )
+    from pawn_storage.archive_deletion import ArchiveBeforeDeleteService
+
+    wrapped = wrapped_factory(context)
+    assert isinstance(wrapped, ArchiveBeforeDeleteService)
+    assert wrapped.coordinator is coordinator
+    assert wrapped.exporter.backend is coordinator.object_executor.backend
+    assert wrapped.quota_admission.store.repository == "TS-assets"
+    assert guards == ["talesmith"]
+
+
+def test_archive_lifecycle_factory_rejects_foreign_coordinator_binding():
+    factory, _ = make_factory()
+    context = factory.project_resolver.load_active()
+    foreign = LifecycleCoordinator(registration())
+    foreign.project_id = "other-project"
+
+    wrapped_factory = factory.wrap_lifecycle_coordinator_factory(
+        lambda selected: foreign
+    )
+    with pytest.raises(TrustedHostStorageFactoryError, match="not bound"):
+        wrapped_factory(context)
+
+
+def test_build_lifecycle_service_installs_archive_decorator_behind_auth_boundary():
+    factory, _ = make_factory()
+    coordinator_factory = lambda context: LifecycleCoordinator(context.registration)
+    service = factory.build_lifecycle_service(coordinator_factory=coordinator_factory)
+
+    assert service.project_resolver is factory.project_resolver
+    assert service.coordinator_factory is not coordinator_factory

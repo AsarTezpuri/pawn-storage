@@ -9,7 +9,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Callable
 
-from .github_transport import GitHubContentsHTTPTransport
+from .asset_archive import VerifiedAssetArchiveExporter
+from .archive_deletion import ArchiveBeforeDeleteService
 from .persistence import ContentsTransport
 from .production_admission import ProductionPipelineAdmissionService
 from .project import ProjectRegistration
@@ -20,6 +21,7 @@ from .trusted_host import (
     TrustedHostProjectContext,
     TrustedHostProjectResolver,
     TrustedHostProductionPipelineService,
+    TrustedHostLifecycleService,
 )
 
 
@@ -131,6 +133,54 @@ class GitHubTrustedHostProductionPipelineFactory:
             store, mutation_guard=guard, policy=registration.quota_policy,
         )
         return ProductionPipelineAdmissionService(quota, clock=self.clock)
+
+
+    def wrap_lifecycle_coordinator_factory(self, coordinator_factory: Callable):
+        """Decorate trusted lifecycle coordinators with verified archive-before-delete.
+
+        The archive service shares the coordinator's exact binary backend and
+        the same project-bound quota ledger used by production admission. Calls
+        without archive_path retain the direct permanent-delete path.
+        """
+        if not callable(coordinator_factory):
+            raise ValueError("coordinator_factory must be callable")
+
+        def build(context: TrustedHostProjectContext):
+            registration = self._registration(context)
+            coordinator = coordinator_factory(context)
+            if (
+                getattr(coordinator, "project_id", None) != registration.project_id
+                or getattr(coordinator, "project_registration", None) != registration
+            ):
+                raise TrustedHostStorageFactoryError(
+                    "lifecycle coordinator is not bound to the resolved project registration"
+                )
+            try:
+                backend = coordinator.object_executor.backend
+                exporter = VerifiedAssetArchiveExporter(backend)
+            except Exception as exc:
+                raise TrustedHostStorageFactoryError(
+                    "lifecycle coordinator does not expose a verified binary backend"
+                ) from exc
+            admission = self.build_admission_service(context).quota_admission
+            return ArchiveBeforeDeleteService(
+                coordinator=coordinator,
+                exporter=exporter,
+                quota_admission=admission,
+                usage_snapshot_loader=lambda: self.build_inventory_loader(context).load(),
+                clock=self.clock,
+            )
+
+        return build
+
+    def build_lifecycle_service(self, *, coordinator_factory: Callable) -> TrustedHostLifecycleService:
+        """Build the authenticated lifecycle entrypoint with archive cleanup wired in."""
+        return TrustedHostLifecycleService(
+            project_resolver=self.project_resolver,
+            coordinator_factory=self.wrap_lifecycle_coordinator_factory(coordinator_factory),
+            clock=self.clock,
+            max_context_age=self.max_context_age,
+        )
 
     def build(self) -> TrustedHostProductionPipelineService:
         """Return the authenticated production entrypoint with factory-owned adapters."""
