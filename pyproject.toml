@@ -9,7 +9,7 @@ description = "Project-agnostic asset storage engine core"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Proprietary" }
-authors = [{ name = "storage-mason-ts contributors" }]
+authors = [{ name = "StorageMason-TS contributors" }]
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]
