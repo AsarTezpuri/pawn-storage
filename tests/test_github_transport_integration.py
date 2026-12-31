@@ -436,7 +436,15 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
         audit_store=audit_store,
         mutation_queue=queue,
         dependency_graph_loader=lambda: [record_store.load().record],
-        destination_path_resolver=lambda record, target, role: f"trash/{asset_id}.{role}.bin",
+        destination_path_resolver=lambda record, target, role: (
+            f"trash/{asset_id}.{role}.bin"
+            if target is AssetStatus.TRASH
+            else (
+                f"assets/{asset_id}.bin"
+                if role == "original"
+                else f"previews/{asset_id}.jpg"
+            )
+        ),
         project_registration=registration,
         clock=lambda: now,
     )
@@ -465,5 +473,27 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
         constructed["binary_store"].read(f"previews/{asset_id}.jpg")
     stored_envelope = envelope_store.load("sandbox-lifecycle-0001")
     assert stored_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
-    assert len(api.files) == 8
+
+    # Restore through a second authenticated lifecycle operation. This proves
+    # the same adapter stack can move the pair back to its registered active roots.
+    restore_result = lifecycle_service.execute(
+        actor,
+        asset_id=asset_id,
+        target=AssetStatus.ACTIVE,
+        operation_id="sandbox-restore-0001",
+        expected_asset_revision=2,
+        reason="sandbox lifecycle restore integration test",
+    )
+
+    assert restore_result.record.status is AssetStatus.ACTIVE
+    assert restore_result.status is OperationStatus.AUDIT_COMMITTED
+    assert record_store.load().record == restore_result.record
+    assert constructed["binary_store"].read(f"assets/{asset_id}.bin") == b"verified original bytes"
+    assert constructed["binary_store"].read(f"previews/{asset_id}.jpg") == b"verified preview bytes"
+    with pytest.raises(BinaryObjectNotFoundError):
+        constructed["binary_store"].read(f"trash/{asset_id}.original.bin")
+    with pytest.raises(BinaryObjectNotFoundError):
+        constructed["binary_store"].read(f"trash/{asset_id}.preview.bin")
+    restored_envelope = envelope_store.load("sandbox-restore-0001")
+    assert restored_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
 
