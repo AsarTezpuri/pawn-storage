@@ -73,7 +73,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] TaleSmith quota: exactly 800,000,000 bytes; warnings at 700,000,000 and 750,000,000 bytes.
 - [x] At hard quota, reject new story initiation/pipeline triggers with `can't initiate due to lack of storage`; do not abruptly stop running pipelines.
 - [x] Exact duplicates use SHA-256; visual similarity is only a review hint. Never auto-delete or merge duplicates.
-- [x] Lifecycle: Active → Trash → Permanently Deleted. Trash remains quota-counted.
+- [x] Lifecycle: no Trash, soft-delete or restore workflow. Cleanup is direct permanent deletion or verified ZIP export followed by permanent deletion; historical Trash records are cleanup-only.
 - [x] Manual cleanup is default. Permanent deletion requires registered-creator approval and dependency checks.
 - [x] Original and preview objects form one logical lifecycle unit.
 - [x] Same operation ID + same canonical fingerprint resumes; different fingerprint is rejected.
@@ -95,6 +95,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Upload orchestration: `upload_orchestration.py`, `upload_pipeline.py` (end-to-end Asset ID → combined quota reservation → verified original/preview → registry commit).
 - [x] Lifecycle primitives/object executor: `lifecycle.py`, `lifecycle_objects.py`.
 - [x] Verified ZIP archive builder/read-back verifier: `asset_archive.py` (creates the archive, verifies provider read-back, member inventory and hashes; deliberately does not delete sources).
+- [x] Archive-before-delete orchestration: `archive_deletion.py` (re-reads the current record, exports the exact revision, verifies provider read-back, then delegates to the creator-approved lifecycle coordinator; stale revision or failed verification blocks deletion).
 - [x] Creator approval/dependency graph: `creator_approval.py`, `dependency_graph.py`.
 - [x] Operation envelopes/evidence: `operation_envelope.py`, `lifecycle_evidence.py`.
 - [x] Audit/reconciliation primitives: `audit.py`, `lifecycle_audit.py`, `reconciliation.py`.
@@ -464,7 +465,7 @@ Read/reuse and regeneration requests also pass through authorized storage interf
 
 ## Migration and implementation truth
 
-The legacy Trash status remains readable as historical registry data and eligible for creator-approved permanent cleanup, but it is no longer a supported retrieval or restore path: the retrieval API rejects Trash records unconditionally, and the lifecycle coordinator rejects Trash → Active before creating an operation envelope or touching provider objects. The authenticated trusted-host entrypoint also rejects new Active → Trash requests before project resolution or coordinator/provider work. The lower-level lifecycle state machine and operation coordinator no longer permit new Active → Trash transitions. Historical Trash registry records remain eligible only for creator-approved direct permanent deletion; they cannot be retrieved or restored. Export-before-delete verification, hard pipeline lock and reservation-aware admission also remain incomplete; do not claim full policy conformance. This README update documents the approved contract; it does not itself implement those runtime changes.
+The legacy Trash status remains readable only as historical registry data eligible for creator-approved permanent cleanup; it cannot be retrieved or restored. The authenticated trusted-host entrypoint, lower-level lifecycle state machine and operation coordinator all reject new Active → Trash writes. `VerifiedAssetArchiveExporter` verifies the persisted ZIP by read-back, CRC, exact inventory and member hashes. `ArchiveBeforeDeleteService` now gates coordinator deletion on a verified archive for the exact current registry revision, and fails closed if export verification fails or the revision is stale. It shares the lifecycle binary backend and delegates actual deletion to the existing creator-approved lifecycle coordinator. The host-facing entrypoint accepts an optional archive path for this route. Remaining gates: deployment factory must wire this decorator for archive-enabled cleanup; hard production pipeline lock and quota-reservation admission still need implementation and validation. Unit/simulated-provider coverage is not production authorization.
 
 
 - **2026-12-31:** Runtime migration slice: disabled Trash → Active restore at both the lifecycle transition and composed coordinator boundary; removed the public `allow_trash` retrieval override so legacy Trash records cannot be read. Legacy Trash records remain eligible for creator-approved permanent deletion to support safe cleanup. Added unit and composed-operation regressions proving restore is rejected before provider/registry mutation and Trash retrieval performs no binary read. Active → Trash legacy writes, ZIP export-before-delete, quota hard-lock/admission and durable reservation work remain open.
@@ -474,3 +475,6 @@ The legacy Trash status remains readable as historical registry data and eligibl
 
 
 - **2026-12-31:** Closed the authenticated-entrypoint write gap for legacy Trash: `TrustedHostLifecycleService` now rejects Active → Trash before resolving the project or constructing a coordinator. Added a regression proving no registration read or coordinator invocation occurs. Lower-level coordinator legacy support remains and is not considered policy-compliant.
+
+
+- **2026-12-31:** PR #95 closed the trusted-host Active → Trash write boundary; PR #97 removed the transition from the lower-level lifecycle state machine and operation coordinator. Both exact-head and post-merge `main` CI passed. PR #98 added verified ZIP creation/read-back verification; exact-head and post-merge `main` CI passed. Follow-up work adds retry-safe exact archive read-back after ambiguous create acknowledgements and `ArchiveBeforeDeleteService`, which verifies the exact current registry revision's archive before delegating to creator-approved permanent deletion. The archive path is constrained to registered project roots. Host factory wiring, durable archive evidence/recovery across process crashes, hard pipeline lock and quota-reservation admission remain open until separately validated.

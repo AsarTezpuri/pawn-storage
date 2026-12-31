@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
 import hashlib
 import io
 from zipfile import ZipFile
@@ -7,6 +8,9 @@ import pytest
 
 from pawn_storage.asset_archive import (
     AssetArchiveError, AssetArchiveIntegrityError, VerifiedAssetArchiveExporter,
+)
+from pawn_storage.archive_deletion import (
+    ArchiveBeforeDeleteError, ArchiveBeforeDeleteService,
 )
 from pawn_storage.registry import (
     AssetRecord, AssetScope, AssetStatus, DuplicateMetadata,
@@ -133,3 +137,151 @@ def test_archive_creation_uncertainty_fails_closed_without_source_deletion():
     assert store.values["assets/scene.webp"] == b"data"
     assert store.values["previews/scene.webp"] == b"prv"
     assert store.deleted == []
+
+
+
+def test_archive_before_delete_verifies_archive_before_calling_lifecycle():
+    store = backend()
+    record = make_record()
+    registration = SimpleNamespace(
+        project_id="talesmith",
+        required_paths=("assets", "previews", "registry", "operations"),
+    )
+
+    class RecordStore:
+        def load(self):
+            return SimpleNamespace(record=record)
+
+    class Coordinator:
+        project_id = "talesmith"
+        project_registration = registration
+        object_executor = SimpleNamespace(backend=store)
+        record_store = RecordStore()
+
+        def __init__(self):
+            self.calls = []
+
+        def execute(self, **kwargs):
+            assert store.created == ["operations/bulk-results/export-op-0005.zip"]
+            assert store.read("operations/bulk-results/export-op-0005.zip")
+            self.calls.append(kwargs)
+            return "deleted"
+
+    coordinator = Coordinator()
+    service = ArchiveBeforeDeleteService(
+        coordinator=coordinator, exporter=VerifiedAssetArchiveExporter(store),
+    )
+    result = service.execute(
+        asset_id=record.asset_id, target=AssetStatus.PERMANENTLY_DELETED,
+        operation_id="export-op-0005", expected_asset_revision=record.revision,
+        reason="creator-approved cleanup", actor=object(), at=NOW,
+        creator_approval=object(), archive_path="operations/bulk-results/export-op-0005.zip",
+    )
+    assert result.archive.asset_ids == (record.asset_id,)
+    assert result.lifecycle_result == "deleted"
+    assert len(coordinator.calls) == 1
+    assert store.values["assets/scene.webp"] == b"data"
+    assert store.values["previews/scene.webp"] == b"prv"
+
+
+def test_archive_before_delete_never_calls_lifecycle_when_export_verification_fails():
+    class CorruptReadbackBackend(FakeArchiveBackend):
+        def read(self, path):
+            raw = super().read(path)
+            if path.endswith(".zip"):
+                return raw[:-1] + bytes([raw[-1] ^ 0xFF])
+            return raw
+
+    store = CorruptReadbackBackend({
+        "assets/scene.webp": b"data", "previews/scene.webp": b"prv",
+    })
+    record = make_record()
+    registration = SimpleNamespace(
+        project_id="talesmith",
+        required_paths=("assets", "previews", "registry", "operations"),
+    )
+
+    class RecordStore:
+        def load(self):
+            return SimpleNamespace(record=record)
+
+    class Coordinator:
+        project_id = "talesmith"
+        project_registration = registration
+        object_executor = SimpleNamespace(backend=store)
+        record_store = RecordStore()
+
+        def __init__(self):
+            self.called = False
+
+        def execute(self, **kwargs):
+            self.called = True
+
+    coordinator = Coordinator()
+    service = ArchiveBeforeDeleteService(
+        coordinator=coordinator, exporter=VerifiedAssetArchiveExporter(store),
+    )
+    with pytest.raises(AssetArchiveIntegrityError):
+        service.execute(
+            asset_id=record.asset_id, target=AssetStatus.PERMANENTLY_DELETED,
+            operation_id="export-op-0006", expected_asset_revision=record.revision,
+            reason="creator-approved cleanup", actor=object(), at=NOW,
+            creator_approval=object(), archive_path="operations/bulk-results/export-op-0006.zip",
+        )
+    assert coordinator.called is False
+    assert store.values["assets/scene.webp"] == b"data"
+    assert store.values["previews/scene.webp"] == b"prv"
+
+
+def test_archive_before_delete_rejects_stale_revision_before_export():
+    store = backend()
+    record = make_record()
+    registration = SimpleNamespace(
+        project_id="talesmith",
+        required_paths=("assets", "previews", "registry", "operations"),
+    )
+
+    class RecordStore:
+        def load(self):
+            return SimpleNamespace(record=record)
+
+    class Coordinator:
+        project_id = "talesmith"
+        project_registration = registration
+        object_executor = SimpleNamespace(backend=store)
+        record_store = RecordStore()
+
+        def execute(self, **kwargs):
+            raise AssertionError("stale record must not reach lifecycle execution")
+
+    service = ArchiveBeforeDeleteService(
+        coordinator=Coordinator(), exporter=VerifiedAssetArchiveExporter(store),
+    )
+    with pytest.raises(ArchiveBeforeDeleteError, match="revision changed"):
+        service.execute(
+            asset_id=record.asset_id, target=AssetStatus.PERMANENTLY_DELETED,
+            operation_id="export-op-0007", expected_asset_revision=record.revision + 1,
+            reason="creator-approved cleanup", actor=object(), at=NOW,
+            creator_approval=object(), archive_path="operations/bulk-results/export-op-0007.zip",
+        )
+    assert store.created == []
+
+
+def test_archive_export_retries_after_create_acknowledgement_loss_by_exact_readback():
+    class LostCreateAckBackend(FakeArchiveBackend):
+        def create(self, path, content, *, message):
+            self.values[path] = content
+            raise TimeoutError("provider committed but acknowledgement was lost")
+
+    store = LostCreateAckBackend({
+        "assets/scene.webp": b"data", "previews/scene.webp": b"prv",
+    })
+    exporter = VerifiedAssetArchiveExporter(store)
+    result = exporter.export(
+        [make_record()], archive_path="operations/bulk-results/export-op-0008.zip",
+        operation_id="export-op-0008",
+    )
+    assert result.asset_ids == ("ts-th.fu.mo.ni-bg-img-2912.0001",)
+    assert result.verification_method == "provider_readback_zip_crc_inventory_and_member_sha256"
+    assert store.values["assets/scene.webp"] == b"data"
+    assert store.values["previews/scene.webp"] == b"prv"

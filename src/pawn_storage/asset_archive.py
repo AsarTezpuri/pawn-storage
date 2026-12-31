@@ -157,10 +157,27 @@ class VerifiedAssetArchiveExporter:
                 archive_path, archive_bytes,
                 message=f"verified asset export {operation_id}",
             )
-        except Exception as exc:
-            raise AssetArchiveError(
-                "archive create outcome is uncertain; source assets must remain untouched"
-            ) from exc
+        except Exception as create_error:
+            # A create-only provider may report "already exists", or lose the
+            # acknowledgement after committing. Accept neither outcome blindly:
+            # exact read-back equality is the only recovery proof.
+            try:
+                read_back = self.backend.read(archive_path)
+            except Exception as read_error:
+                raise AssetArchiveError(
+                    "archive create outcome is uncertain; source assets must remain untouched"
+                ) from create_error
+            self._verify_archive(read_back, members, ids)
+            if hashlib.sha256(read_back).hexdigest() != archive_digest:
+                raise AssetArchiveIntegrityError(
+                    "existing archive at the requested path does not match this export"
+                ) from create_error
+            return VerifiedAssetArchive(
+                archive_path=archive_path, provider_id=self.provider_id,
+                operation_id=operation_id, size_bytes=len(read_back), sha256=archive_digest,
+                asset_ids=ids, member_names=tuple(sorted(members)),
+                verification_method="provider_readback_zip_crc_inventory_and_member_sha256",
+            )
         if (
             getattr(created, "size_bytes", None) != len(archive_bytes)
             or getattr(created, "sha256", None) != archive_digest
