@@ -21,7 +21,7 @@ Do not initialize a production project until all of these are satisfied:
 3. **Runtime token:** a deployment-owned token provider supplies a fresh token per request. Grant only the repository access and operations required. The absence-proof flow also needs authenticated repository-metadata access. Never commit tokens or secrets to source.
 4. **Trusted identity:** the host authenticates the user's session/identity before issuing a short-lived HMAC assertion. The verifier must enforce issuer, audience, project scope, actor, key ID, bounded lifetime and one-time assertion ID.
 5. **Key and replay storage:** connect the callback-backed key resolver and create-only replay guard to deployment-owned secret/replay persistence. Define rotation and revocation before production.
-6. **Single-writer enforcement:** ensure only one authoritative writer can mutate a project at a time. GitHub Contents compare-and-swap protects individual documents; it is not a cross-document transaction or a distributed lock.
+6. **Single-writer enforcement:** inject the same authoritative per-project queue lease into quota admission and lifecycle mutations. The factory accepts a queue-lease factory, but the deployment must supply a real shared single-writer implementation; a process-local queue does not coordinate multiple hosts or Actions runners.
 7. **Quota and provider limits:** enforce the logical project quota of 800,000,000 bytes, with warnings at 700,000,000 and 750,000,000 bytes. Reject a single object above the GitHub Contents API limit of 100,000,000 bytes before network I/O. Monitor physical repository size separately; Git history is not included in logical current-asset usage.
 
 ## 3. Sandbox validation sequence
@@ -33,7 +33,7 @@ Use a dedicated non-production repository and non-production credentials. Do not
 3. Upload a small original object with and without a preview. Confirm exact bytes, size and SHA-256 by read-back.
 4. Confirm the registry record, Asset ID allocation, quota reservation and final quota settlement agree.
 5. Attempt an object above 100,000,000 bytes using a preflight test; it must be rejected before a provider request.
-6. Exercise retrieval, Trash, restore and permanent deletion in the sandbox. Permanent deletion must require creator approval and dependency checks, plus exact absence evidence for each original/preview object.
+6. Exercise retrieval, archive-before-delete and direct permanent deletion in the sandbox. Archive cleanup must reserve the exact ZIP size, verify provider read-back/integrity, settle quota, and only then invoke permanent deletion. Direct permanent deletion remains the separate no-archive path and must require creator approval, dependency checks, and exact absence evidence for each original/preview object. New Trash writes and restore are disabled; legacy historical Trash records may be counted and permanently cleaned up.
 7. Inject ambiguous provider, registry, quota-ledger and audit outcomes. Confirm reservations remain outstanding and retries use the same operation ID/event ID only after reconciliation.
 8. Confirm the host's single-writer control prevents two independent runners from mutating the same project concurrently.
 
@@ -43,7 +43,7 @@ The automated in-memory suite currently covers these engine contracts, but it do
 
 Before enabling a project for writes, and during operation, inspect:
 
-- Active and Trash bytes against the 700 MB / 750 MB warning thresholds and 800 MB hard limit.
+- Active asset bytes and any legacy historical Trash bytes against the 700 MB / 750 MB warning thresholds and 800 MB hard limit. New Trash writes and restore are disabled.
 - Outstanding or reconciliation-required quota reservations.
 - Operations whose last durable checkpoint is not terminal.
 - Registry and audit write/read-back errors.
@@ -51,7 +51,7 @@ Before enabling a project for writes, and during operation, inspect:
 - The actual repository size and Git history growth separately from logical asset usage.
 - The latest successful CI run for the deployed commit.
 
-At the hard quota, reject new story/pipeline initiation for that project. Do not delete or merge duplicates automatically. Trash continues to count toward quota.
+At the hard quota, reject new story/pipeline initiation for that project. Do not delete or merge duplicates automatically. Legacy historical Trash records continue to count toward quota until permanently deleted. There is no recycle bin, restore path or new Trash transition.
 
 ## 5. Recovery procedure
 
@@ -65,7 +65,7 @@ When an upload or lifecycle operation has an uncertain outcome:
 6. Read the quota ledger. Keep reservations outstanding whenever the binary, registry or quota outcome is uncertain.
 7. Check the audit event using its stable event ID. A retry may append only the same immutable event; it must not create a second event for the same operation.
 8. Resume only through the engine's reconciliation/recovery path with the same operation identity and canonical fingerprint. A different fingerprint for an existing operation ID must be rejected.
-9. Do not manually delete remote objects or release reservations to make the dashboard look clear. Permanent deletion still requires creator approval, dependency checks and verified absence for every object.
+9. Do not manually delete remote objects or release reservations to make a usage report look clear. Permanent deletion still requires creator approval, dependency checks and verified absence for every object.
 
 If evidence remains inconclusive, keep the operation blocked and escalate for manual review.
 
@@ -85,7 +85,7 @@ Do not claim backup readiness until a restore test has passed.
 
 Production initialization remains disabled until all relevant gates are complete:
 
-- TaleSmith integration against the user-specific project asset repository and TS-assets contracts.
+- TaleSmith integration against the user-specific project asset repository and TS-assets contracts, using the trusted storage factory for inventory/quota construction and its lifecycle builder for archive-before-delete wiring.
 - Deployment-specific identity/session validation, key/replay persistence, token provisioning, least-privilege review, rotation and revocation.
 - Controlled live-provider tests for upload, read-back, conditional mutation, delete and exact absence proof.
 - Operational single-writer enforcement at the host/workflow boundary.
