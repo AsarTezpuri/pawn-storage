@@ -79,8 +79,6 @@ class GitHubTrustedHostProductionPipelineFactory:
         if not isinstance(context, TrustedHostProjectContext):
             raise TrustedHostStorageFactoryError("a trusted resolved project context is required")
         registration = context.registration
-        if registration.project_id != registration.project_id:
-            raise TrustedHostStorageFactoryError("invalid project registration")
         return registration
 
     @staticmethod
