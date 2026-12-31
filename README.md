@@ -43,7 +43,7 @@ CI runs the test suite on pushes and pull requests. Lifecycle and upload orchest
 
 ## Roadmap and execution tracker
 
-**Last audited:** 2026-12-30  
+**Last audited:** 2026-12-31  
 **Repository:** `TaleSmith-kaatib/pawn-storage`  
 **Default branch:** `main`  
 **Baseline commit:** `3257bb01084b0a5544e54b995fae07858cf891335cef2df36ed5eac730c7d3b0`  
@@ -61,7 +61,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 
 ## Current progress snapshot
 
-**Checklist progress: 87.5%** — 120 of 144 items complete, 12 partially complete (counted as half), and 12 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented; remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
+**Checklist progress: 87.5%** — 120 of 144 items complete, 12 partially complete (counted as half), and 12 still open. This is a transparent checklist ratio, not a production-readiness score. The reusable engine's core upload, retrieval, lifecycle, quota and trusted-host security building blocks are substantially implemented. PR #82 and PR #83 now exercise authenticated upload and Trash lifecycle composition across the real GitHub Contents HTTP transport and persistence adapters against a stateful fake provider; the PR #83 post-merge `main` CI run #52906078896 passed all 464 tests. Remaining work is concentrated in broader recovery/operational coverage, deployment-owned identity and credentials, controlled live-provider validation, and TaleSmith/TS-assets integration. Multi-host coordination remains deferred unless the initial single-writer deployment requires it.
 
 ## 2. Approved decisions
 
@@ -404,3 +404,5 @@ Not confirmed as implemented end-to-end on current main:
 - **2026-12-31:** PR #81 merged after exact-head CI run #52902129492 passed (463 tests). Added an upload-pipeline failure-injection regression for a provider that accepts a binary create but returns incorrect SHA-256 evidence. The coordinator rejects the evidence, does not write the registry record, and keeps the full quota reservation in `RECONCILIATION_REQUIRED`; no automatic retry or destructive cleanup is attempted. Squash merge: `fe35d7ac45ee065185ea0360d8d1f6da0cfa2a201789cd9b46fe16d64e1a8ed2`.
 
 - **2026-12-31:** PR #82 merged after exact-head CI run #52902407733 passed (464 tests). Added a composed sandbox integration test that drives `TrustedHostAssetUploadService` through the real GitHub Contents HTTP transport and real registration, quota, Asset ID counter, binary-object and asset-record adapters. The test verifies the original and preview bytes, registry record, committed quota reservation and six expected repository documents/objects against a stateful fake GitHub API. Exact-head CI run #52902407733 and post-merge `main` CI run #52902474287 both passed (464 tests). No live repository, production credentials or production assets were used. Squash merge: `e0f1915a60b8ff1de3cd0d835d9466fb6d5aeea2a9e5e82a3cf35ceb740c002e`.
+
+- **2026-12-31:** PR #83 merged after exact-head CI run #52902848590 passed (464 tests); post-merge `main` CI run #52906078896 also passed (464 tests). Extended the composed sandbox test through the authenticated lifecycle entrypoint using the real GitHub Contents HTTP transport and binary, registry, operation-envelope and audit adapters. It moves an uploaded original+preview pair into Trash and verifies the updated registry, verified destination bytes, source absence and terminal `AUDIT_COMMITTED` envelope. This remains simulated-provider integration, not live GitHub or production validation. Squash merge: `ce1cf675254ae562f2fc1fecf9b509592d2c4f516f568d6bfac4a0c2654b0afa`.
