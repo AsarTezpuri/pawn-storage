@@ -15,6 +15,7 @@ from .lifecycle import InvalidAssetTransitionError
 from .persistence import StoredProjectRegistration
 from .project import ProjectRegistration, ProjectStatus
 from .production_admission import ProductionPipelineAdmissionService
+from .quota_admission import MeasuredUsageSnapshot
 
 
 class TrustedProjectResolutionError(RuntimeError):
@@ -319,17 +320,21 @@ class TrustedHostProductionPipelineService:
         *,
         project_resolver: TrustedHostProjectResolver,
         admission_service_factory: Callable[[TrustedHostProjectContext], object],
+        usage_snapshot_loader: Callable[[TrustedHostProjectContext], MeasuredUsageSnapshot],
+        pipeline_runner: Callable[[TrustedHostProjectContext, AuthenticatedHostActor, object, object], object],
         clock: Callable[[], datetime],
         max_context_age: timedelta = timedelta(seconds=60),
     ) -> None:
         if not isinstance(project_resolver, TrustedHostProjectResolver):
             raise ValueError("project_resolver must be a TrustedHostProjectResolver")
-        if not callable(admission_service_factory) or not callable(clock):
-            raise ValueError("admission_service_factory and clock must be callable")
+        if not callable(admission_service_factory) or not callable(usage_snapshot_loader) or not callable(pipeline_runner) or not callable(clock):
+            raise ValueError("admission_service_factory, usage_snapshot_loader, pipeline_runner and clock must be callable")
         if not isinstance(max_context_age, timedelta) or max_context_age <= timedelta(0):
             raise ValueError("max_context_age must be a positive timedelta")
         self.project_resolver = project_resolver
         self.admission_service_factory = admission_service_factory
+        self.usage_snapshot_loader = usage_snapshot_loader
+        self.pipeline_runner = pipeline_runner
         self.clock = clock
         self.max_context_age = max_context_age
 
@@ -339,20 +344,30 @@ class TrustedHostProductionPipelineService:
         *,
         operation_id: str,
         estimate,
-        snapshot,
-        run_pipeline: Callable,
+        pipeline_request,
     ):
-        """Resolve actor/project, verify ledger binding, reserve, then call pipeline."""
+        """Resolve actor/project, measure inventory, reserve, then run trusted pipeline."""
         if not isinstance(actor, AuthenticatedHostActor):
             raise HostActorAuthenticationError(
                 "a verified authenticated host actor context is required"
             )
-        if not callable(run_pipeline):
-            raise ValueError("run_pipeline must be callable")
         context = self.project_resolver.load_active()
         now = self.clock()
         context.assert_fresh(at=now, max_age=self.max_context_age)
         actor.assert_valid_for(project_id=context.registration.project_id, at=now)
+
+        # Inventory is loaded by a trusted host adapter, never supplied by the
+        # caller. Missing or malformed measurements fail closed before admission.
+        try:
+            snapshot = self.usage_snapshot_loader(context)
+        except Exception as exc:
+            raise TrustedProjectResolutionError(
+                "verified project storage inventory could not be measured"
+            ) from exc
+        if not isinstance(snapshot, MeasuredUsageSnapshot):
+            raise TrustedProjectBindingError(
+                "trusted inventory loader did not return a MeasuredUsageSnapshot"
+            )
 
         admission_service = self.admission_service_factory(context)
         if not isinstance(admission_service, ProductionPipelineAdmissionService):
@@ -394,7 +409,7 @@ class TrustedHostProductionPipelineService:
             callback_time = self.clock()
             context.assert_fresh(at=callback_time, max_age=self.max_context_age)
             actor.assert_valid_for(project_id=registration.project_id, at=callback_time)
-            return run_pipeline(admission)
+            return self.pipeline_runner(context, actor, admission, pipeline_request)
 
         return admission_service.execute(
             operation_id,
