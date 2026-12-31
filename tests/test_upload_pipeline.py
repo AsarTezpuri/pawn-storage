@@ -438,6 +438,22 @@ def test_quota_ledger_store_without_path_is_rejected():
         )
 
 
+def test_asset_id_counter_requires_exact_registered_repository_binding():
+    counter_store = MemoryCounterStore()
+    counter_store.repository = None
+
+    with pytest.raises(AssetUploadProjectError, match="Asset ID counter repository"):
+        make_coordinator(counter_store=counter_store)
+
+
+def test_asset_id_counter_path_root_must_be_registered():
+    counter_store = MemoryCounterStore()
+    counter_store.path_root = "unregistered/counters"
+
+    with pytest.raises(AssetUploadProjectError, match="Asset ID counter path root is outside"):
+        make_coordinator(counter_store=counter_store)
+
+
 def test_upload_stores_and_paths_must_be_bound_to_registered_project():
     registration = make_registration()
     binary = MemoryBinaryStore()
