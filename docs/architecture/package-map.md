@@ -30,7 +30,7 @@ This is a navigation aid for the current `src/pawn_storage` package, not a promi
 
 ## Quota and admission
 
-- `quota.py`, `quota_admission.py`, `quota_persistence.py`, `quota_reservations.py`: quota accounting, durable admission, persistence and reservation settlement; measured snapshots explicitly include active assets, historical Trash bytes, previews, metadata, ZIP archives and final videos.
+- `quota.py`, `quota_admission.py`, `quota_persistence.py`, `quota_reservations.py`, `repository_inventory.py`: quota accounting, durable admission, persistence and reservation settlement; `GitHubRepositoryInventoryLoader` derives all six measured storage categories from one complete authenticated Git tree and validated authoritative registry records.
 - `production_admission.py`: full-run output estimation, pre-provider durable reservation, callback gating, and fail-closed completion/reconciliation.
 - `TrustedHostProductionPipelineService` in `trusted_host.py`: binds the gate to the registered project, quota ledger and authenticated host actor before provider execution; inventory loading and pipeline runner are trusted constructor-injected adapters, not per-request inputs.
 
