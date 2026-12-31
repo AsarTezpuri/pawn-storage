@@ -403,10 +403,8 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
     assert reservation.size_bytes == len(b"verified original bytes") + len(b"verified preview bytes")
     assert stored_quota.ledger.reserved_bytes == 0
 
-    stored_counter = constructed["counter_store"].load(
-        constructed["counter_store"]._scope_from_asset_record(receipt.record)
-    ) if hasattr(constructed["counter_store"], "_scope_from_asset_record") else None
     assert constructed["binary_store"].read(f"assets/{asset_id}.bin") == b"verified original bytes"
     assert constructed["binary_store"].read(f"previews/{asset_id}.jpg") == b"verified preview bytes"
-    assert len(api.files) == 5
+    # Registration, quota ledger, Asset ID counter, registry record and two binaries.
+    assert len(api.files) == 6
 
