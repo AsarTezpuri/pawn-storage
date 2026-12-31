@@ -14,7 +14,7 @@ def make_registration(**changes):
         project_id="talesmith",
         project_code="ts",
         repository_owner="codistic-pawn",
-        repository_name="TS-assets",
+        repository_name="ResourceMason-TS",
         default_branch="main",
         required_paths=("assets", "previews", "registry/records", "registry/indexes", "registry/state", "audit", "operations/envelopes", "operations/manifests", "operations/bulk-results"),
         quota_policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
