@@ -2,13 +2,13 @@
 
 **Status: preparation only — not an authorization to initialize production.**
 
-This runbook records the operational boundary for the first GitHub-backed, single-writer deployment of `pawn-storage`. The engine is not production-ready until the release gates at the end of this document have been completed and explicitly reviewed.
+This runbook records the operational boundary for the first GitHub-backed, single-writer deployment of `StorageMason-TS`. The engine is not production-ready until the release gates at the end of this document have been completed and explicitly reviewed.
 
 ## 1. Operating model
 
-- `pawn-storage` is a reusable engine. It does not own a fixed project asset repository.
+- `StorageMason-TS` is a reusable engine. It does not own a fixed project asset repository.
 - Each registered project binds to its own GitHub repository, branch, project ID/code, allowed paths, file types, purpose codes and quota policy.
-- For TaleSmith distribution, the TaleSmith installer must create and register a separate asset repository for each user/fork. A recipient should not need to fork or edit the creator's `TS-assets` repository. That installer integration is still pending.
+- For TaleSmith distribution, the TaleSmith installer must create and register a separate asset repository for each user/fork. A recipient should not need to fork or edit the creator's `ResourceMason-TS` repository. That installer integration is still pending.
 - The initial deployment is **single-writer per project**. The in-process mutation queue is not a distributed lock and does not coordinate multiple Actions runners or hosts.
 - Binary objects are create-only and SHA-256 verified. Ambiguous provider outcomes remain reserved for reconciliation; they must not be blindly retried.
 
@@ -85,7 +85,7 @@ Do not claim backup readiness until a restore test has passed.
 
 Production initialization remains disabled until all relevant gates are complete:
 
-- TaleSmith integration against the user-specific project asset repository and TS-assets contracts, using the trusted storage factory for inventory/quota construction and its lifecycle builder for archive-before-delete wiring.
+- TaleSmith integration against the user-specific project asset repository and ResourceMason-TS contracts, using the trusted storage factory for inventory/quota construction and its lifecycle builder for archive-before-delete wiring.
 - Deployment-specific identity/session validation, key/replay persistence, token provisioning, least-privilege review, rotation and revocation.
 - Controlled live-provider tests for upload, read-back, conditional mutation, delete and exact absence proof.
 - Operational single-writer enforcement at the host/workflow boundary.
