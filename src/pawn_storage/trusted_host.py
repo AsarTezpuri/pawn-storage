@@ -395,9 +395,14 @@ class TrustedHostProductionPipelineService:
                     f"production quota ledger {attribute} does not match trusted project registration"
                 )
         ledger_path = getattr(ledger_store, "path", None)
-        if not isinstance(ledger_path, str) or not ledger_path.strip() or not any(
-            ledger_path == root or ledger_path.startswith(root.rstrip("/") + "/")
-            for root in registration.required_paths
+        if (
+            not isinstance(ledger_path, str) or not ledger_path.strip()
+            or ledger_path.startswith("/") or "\\" in ledger_path or "\\x00" in ledger_path
+            or any(part in {"", ".", ".."} for part in ledger_path.split("/"))
+            or not any(
+                ledger_path == root or ledger_path.startswith(root.rstrip("/") + "/")
+                for root in registration.required_paths
+            )
         ):
             raise TrustedProjectBindingError(
                 "production quota ledger path is outside registered project roots"
