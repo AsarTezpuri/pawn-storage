@@ -157,25 +157,16 @@ def coordinator(record=None, *, project_id="talesmith", max_attempts=3):
     return service, store, queue
 
 
-def test_active_to_trash_requires_dependency_check_and_verified_paths():
+def test_active_to_trash_is_rejected():
     record = make_record()
-    with pytest.raises(InvalidAssetTransitionError, match="dependency"):
+    with pytest.raises(InvalidAssetTransitionError, match="not permitted"):
         transition_asset_record(
             record, AssetStatus.TRASH, actor_id="creator", reason="unused",
-            operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="review-1",
-            verified_repository_path="trash/asset.webp", verified_preview_path="trash/preview.webp",
+            operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1),
+            evidence_reference="review-1", dependency_graph=DependencyGraph([record]),
+            verified_repository_path="trash/asset.webp",
+            verified_preview_path="trash/preview.webp",
         )
-    trashed = transition_asset_record(
-        record, AssetStatus.TRASH, actor_id="creator", reason="no longer needed",
-        operation_id="lifecycle-op-0001", transition_at=NOW + timedelta(seconds=1), evidence_reference="dependency-review-1",
-        dependency_graph=DependencyGraph([record]), verified_repository_path="trash/asset.webp",
-        verified_preview_path="trash/preview.webp",
-    )
-    assert trashed.status is AssetStatus.TRASH
-    assert trashed.repository_path == "trash/asset.webp"
-    assert trashed.preview_path == "trash/preview.webp"
-    assert trashed.revision == 2
-
 
 def test_legacy_trash_asset_cannot_be_restored():
     trashed = make_record(
