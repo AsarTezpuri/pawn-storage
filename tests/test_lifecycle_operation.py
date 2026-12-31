@@ -70,7 +70,7 @@ def make_record(**changes):
 class MemoryRecordStore:
     def __init__(self, record):
         self.record, self.sha = record, "record-sha-1"
-        self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
+        self.owner, self.repository, self.branch = "TasavvurSmith", "ResourceMason-TS", "main"
         self.path = "registry/records/asset.json"
         self.fail_update_once = False
         self.fail_remote_before_update_once = False
@@ -107,7 +107,7 @@ class MemoryRecordStore:
 
 class MemoryEnvelopeStore:
     def __init__(self):
-        self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
+        self.owner, self.repository, self.branch = "TasavvurSmith", "ResourceMason-TS", "main"
         self.root = "operations/envelopes"
         self.items = {}
         self.fail_load_once = False
@@ -160,7 +160,7 @@ class MemoryBinaryBackend:
         self, values, fail_create_path=None, timeout_after_create_path=None,
         fail_delete_path=None, timeout_after_delete_path=None,
     ):
-        self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
+        self.owner, self.repository, self.branch = "TasavvurSmith", "ResourceMason-TS", "main"
         self.values = dict(values)
         self.fail_create_path = fail_create_path
         self.timeout_after_create_path = timeout_after_create_path
@@ -216,7 +216,7 @@ class MemoryBinaryBackend:
 
 class MemoryAuditStore:
     def __init__(self):
-        self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
+        self.owner, self.repository, self.branch = "TasavvurSmith", "ResourceMason-TS", "main"
         self.root = "audit"
         self.events = {}
         self.fail_after_append_once = False
@@ -290,8 +290,8 @@ def test_actor_expiry_uses_trusted_clock_not_caller_operation_timestamp():
 
 def make_registration():
     return ProjectRegistration(
-        project_id="talesmith", project_code="ts", repository_owner="AsarTezpuri",
-        repository_name="TS-assets", default_branch="main",
+        project_id="talesmith", project_code="ts", repository_owner="TasavvurSmith",
+        repository_name="ResourceMason-TS", default_branch="main",
         required_paths=("assets", "previews", "trash", "registry/records", "registry/indexes",
                         "registry/state", "audit", "operations/envelopes",
                         "operations/manifests", "operations/bulk-results"),
