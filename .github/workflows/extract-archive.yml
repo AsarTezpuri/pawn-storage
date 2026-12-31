@@ -95,7 +95,7 @@ jobs:
               "tree": entries,
           })
           commit = request("POST", f"{api}/git/commits", {
-              "message": "Extract pawn-storage source archive",
+              "message": "Extract StorageMason-TS source archive",
               "tree": tree["sha"],
               "parents": [parent_sha],
           })
