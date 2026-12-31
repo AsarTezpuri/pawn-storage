@@ -45,13 +45,16 @@ class StoredAssetIdCounterState:
     blob_sha: str
 
 
+COUNTER_STATE_ROOT = "registry/state/counters"
+
+
 def counter_state_path(scope: AssetIdCounterScope) -> str:
     """Return the documented date-partitioned path for one counter scope."""
     if not isinstance(scope, AssetIdCounterScope):
         raise ValueError("scope must be an AssetIdCounterScope")
     day_key = scope.upload_date_local.strftime("%Y%m%d")
     return (
-        f"registry/state/counters/{scope.story_code}/"
+        f"{COUNTER_STATE_ROOT}/{scope.story_code}/"
         f"{scope.purpose_code}-{scope.file_type_code}-{day_key}.json"
     )
 
@@ -80,6 +83,7 @@ class GitHubContentsAssetIdCounterStore:
         self.branch = branch
         self.project_id = project_id
         self.project_code = project_code
+        self.path_root = COUNTER_STATE_ROOT
         self.transport = transport
 
     def _url(self, scope: AssetIdCounterScope) -> str:
