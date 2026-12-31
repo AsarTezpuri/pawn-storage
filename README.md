@@ -94,6 +94,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [x] Quota/admission/reservations: `quota.py`, `quota_admission.py`, `quota_reservations.py`, `quota_persistence.py`.
 - [x] Upload orchestration: `upload_orchestration.py`, `upload_pipeline.py` (end-to-end Asset ID → combined quota reservation → verified original/preview → registry commit).
 - [x] Lifecycle primitives/object executor: `lifecycle.py`, `lifecycle_objects.py`.
+- [x] Verified ZIP archive builder/read-back verifier: `asset_archive.py` (creates the archive, verifies provider read-back, member inventory and hashes; deliberately does not delete sources).
 - [x] Creator approval/dependency graph: `creator_approval.py`, `dependency_graph.py`.
 - [x] Operation envelopes/evidence: `operation_envelope.py`, `lifecycle_evidence.py`.
 - [x] Audit/reconciliation primitives: `audit.py`, `lifecycle_audit.py`, `reconciliation.py`.
