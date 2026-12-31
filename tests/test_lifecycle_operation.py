@@ -66,6 +66,7 @@ class MemoryRecordStore:
     def __init__(self, record):
         self.record, self.sha = record, "record-sha-1"
         self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
+        self.path = "registry/records/asset.json"
         self.fail_update_once = False
         self.fail_remote_before_update_once = False
         self.fail_remote_after_update_once = False
@@ -102,6 +103,7 @@ class MemoryRecordStore:
 class MemoryEnvelopeStore:
     def __init__(self):
         self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
+        self.root = "operations/envelopes"
         self.items = {}
         self.fail_load_once = False
         self.fail_remote_after_status_once = None
@@ -210,6 +212,7 @@ class MemoryBinaryBackend:
 class MemoryAuditStore:
     def __init__(self):
         self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
+        self.root = "audit"
         self.events = {}
         self.fail_after_append_once = False
         self.fail_readback_once = False
@@ -449,7 +452,7 @@ def make_registration():
     return ProjectRegistration(
         project_id="talesmith", project_code="ts", repository_owner="AsarTezpuri",
         repository_name="TS-assets", default_branch="main",
-        required_paths=("assets", "previews", "registry/records", "registry/indexes",
+        required_paths=("assets", "previews", "trash", "registry/records", "registry/indexes",
                         "registry/state", "audit", "operations/envelopes",
                         "operations/manifests", "operations/bulk-results"),
         quota_policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
