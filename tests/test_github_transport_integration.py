@@ -41,6 +41,7 @@ from pawn_storage.trusted_host import (
 from pawn_storage.upload_pipeline import AssetUploadCoordinator
 from pawn_storage.github_transport import GitHubContentsHTTPTransport
 from pawn_storage.github_assertion_replay import GitHubContentsHostAssertionReplayGuard
+from pawn_storage.retrieval import AssetUnavailableError, VerifiedAssetRetrievalService
 
 
 class Response:
@@ -411,6 +412,20 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
     stored_record = constructed["record_stores"][asset_id].load()
     assert stored_record.record == receipt.record
 
+    # Verify retrieval through the same real Contents transport and project-bound
+    # registry/binary adapters used by the upload coordinator.
+    retrieval_service = VerifiedAssetRetrievalService(
+        project_id=registration.project_id,
+        project_code=registration.project_code,
+        required_paths=registration.required_paths,
+        record_store_resolver=lambda requested_id: constructed["record_stores"][requested_id],
+        binary_store=constructed["binary_store"],
+    )
+    retrieved = retrieval_service.retrieve(asset_id, include_preview=True)
+    assert retrieved.record == receipt.record
+    assert retrieved.content == b"verified original bytes"
+    assert retrieved.preview_content == b"verified preview bytes"
+
     stored_quota = constructed["quota_store"].load()
     reservation = stored_quota.ledger.reservations[0]
     assert reservation.status is QuotaReservationStatus.COMMITTED
@@ -483,6 +498,13 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
         constructed["binary_store"].read(f"previews/{asset_id}.jpg")
     stored_envelope = envelope_store.load("sandbox-lifecycle-0001")
     assert stored_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
+    with pytest.raises(AssetUnavailableError, match="explicit allow_trash"):
+        retrieval_service.retrieve(asset_id)
+    trashed_retrieval = retrieval_service.retrieve(
+        asset_id, include_preview=True, allow_trash=True
+    )
+    assert trashed_retrieval.content == b"verified original bytes"
+    assert trashed_retrieval.preview_content == b"verified preview bytes"
 
     # Restore through a second authenticated lifecycle operation. This proves
     # the same adapter stack can move the pair back to its registered active roots.
@@ -506,6 +528,9 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
         constructed["binary_store"].read(f"trash/{asset_id}.preview.bin")
     restored_envelope = envelope_store.load("sandbox-restore-0001")
     assert restored_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
+    restored_retrieval = retrieval_service.retrieve(asset_id, include_preview=True)
+    assert restored_retrieval.content == b"verified original bytes"
+    assert restored_retrieval.preview_content == b"verified preview bytes"
 
     # Return the asset to Trash, then permanently delete only with a creator
     # approval cryptographically verified by the trusted-host adapter.
@@ -550,4 +575,6 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
         constructed["binary_store"].read(f"trash/{asset_id}.preview.bin")
     deleted_envelope = envelope_store.load("sandbox-delete-0001")
     assert deleted_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
+    with pytest.raises(AssetUnavailableError, match="permanently deleted"):
+        retrieval_service.retrieve(asset_id, include_preview=True, allow_trash=True)
 
