@@ -7,7 +7,7 @@ keep the reservation counted and require reconciliation; they are never auto-rel
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 import re
 from typing import Callable
 
@@ -109,6 +109,7 @@ class ProductionPipelineAdmissionService:
         quota_admission: QuotaAdmissionService,
         *,
         max_settlement_attempts: int = 3,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         if not isinstance(quota_admission, QuotaAdmissionService):
             raise ValueError("quota_admission must be a QuotaAdmissionService")
@@ -116,6 +117,9 @@ class ProductionPipelineAdmissionService:
             raise ValueError("max_settlement_attempts must be a positive integer")
         self.quota_admission = quota_admission
         self.max_settlement_attempts = max_settlement_attempts
+        if clock is not None and not callable(clock):
+            raise ValueError("clock must be callable")
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.project_id = quota_admission.store.project_id
         self.policy: QuotaPolicy = quota_admission.policy
 
@@ -159,7 +163,7 @@ class ProductionPipelineAdmissionService:
                     operation_id,
                     QuotaReservationStatus.RECONCILIATION_REQUIRED,
                     evidence=f"pipeline-outcome-uncertain:{operation_id}",
-                    resolved_at=now,
+                    resolved_at=self._settlement_time(now),
                 )
             except Exception as settlement_error:
                 raise ProductionPipelineReconciliationRequiredError(
@@ -175,7 +179,7 @@ class ProductionPipelineAdmissionService:
                     operation_id,
                     QuotaReservationStatus.RECONCILIATION_REQUIRED,
                     evidence=f"pipeline-completion-evidence-invalid:{operation_id}",
-                    resolved_at=now,
+                    resolved_at=self._settlement_time(now),
                 )
             except Exception:
                 pass
@@ -189,7 +193,7 @@ class ProductionPipelineAdmissionService:
                     operation_id,
                     QuotaReservationStatus.RECONCILIATION_REQUIRED,
                     evidence=f"pipeline-exceeded-reservation:{operation_id}",
-                    resolved_at=now,
+                    resolved_at=self._settlement_time(now),
                 )
             except Exception:
                 pass
@@ -200,7 +204,7 @@ class ProductionPipelineAdmissionService:
         try:
             self._resolve(
                 operation_id, QuotaReservationStatus.COMMITTED,
-                evidence=completion.evidence_reference, resolved_at=now,
+                evidence=completion.evidence_reference, resolved_at=self._settlement_time(now),
             )
         except Exception as exc:
             raise ProductionPipelineReconciliationRequiredError(
@@ -210,6 +214,14 @@ class ProductionPipelineAdmissionService:
             operation_id=operation_id, estimate=estimate,
             admission=admission, completion=completion, result=pipeline_result,
         )
+
+    def _settlement_time(self, started_at: datetime) -> datetime:
+        settled_at = self.clock()
+        if not isinstance(settled_at, datetime) or settled_at.tzinfo is None or settled_at.utcoffset() is None:
+            raise ProductionQuotaSettlementError("production clock must return a timezone-aware datetime")
+        if settled_at < started_at:
+            raise ProductionQuotaSettlementError("production settlement time cannot precede admission")
+        return settled_at
 
     def _resolve(
         self,
