@@ -66,6 +66,9 @@ from .creator_approval import (
     RegisteredCreatorApprovalVerifier, VerifiedCreatorApproval,
 )
 from .project import CreatorIdentity, ProjectRegistration, ProjectStatus
+from .trusted_host_factory import (
+    GitHubTrustedHostProductionPipelineFactory, TrustedHostStorageFactoryError,
+)
 from .trusted_host import (
     TrustedHostAssetUploadService, TrustedHostLifecycleService,
     TrustedHostProjectContext, TrustedHostProjectResolver,
@@ -148,6 +151,7 @@ __all__ = [
     "TrustedProjectResolutionError", "TrustedProjectNotRegisteredError",
     "TrustedProjectBindingError", "TrustedProjectInactiveError",
     "TrustedHostProductionPipelineService",
+    "GitHubTrustedHostProductionPipelineFactory", "TrustedHostStorageFactoryError",
     "CreatorApproval", "CreatorApprovalDecision", "CreatorApprovalError",
     "CreatorApprovalRejectedError", "CreatorApprovalVerificationError",
     "VerifiedCreatorApproval", "ApprovalProofVerifier", "RegisteredCreatorApprovalVerifier",
