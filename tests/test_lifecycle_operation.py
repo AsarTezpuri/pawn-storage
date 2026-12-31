@@ -568,6 +568,8 @@ def test_legacy_trash_asset_restore_is_rejected_before_provider_or_registry_muta
     trashed = run(service)
     assert trashed.record.status is AssetStatus.TRASH
     original_values = dict(backend.values)
+    original_create_calls = list(backend.create_calls)
+    original_delete_calls = list(backend.delete_calls)
     original_revision = records.record.revision
 
     with pytest.raises(InvalidAssetTransitionError, match="not permitted"):
@@ -578,8 +580,8 @@ def test_legacy_trash_asset_restore_is_rejected_before_provider_or_registry_muta
         )
 
     assert backend.values == original_values
-    assert backend.create_calls == []
-    assert backend.delete_calls == []
+    assert backend.create_calls == original_create_calls
+    assert backend.delete_calls == original_delete_calls
     assert records.record.revision == original_revision
     assert records.record.status is AssetStatus.TRASH
     assert envelopes.items.keys() == {"lifecycle-op-0001"}

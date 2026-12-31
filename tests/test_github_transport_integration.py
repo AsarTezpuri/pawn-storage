@@ -498,51 +498,22 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
         constructed["binary_store"].read(f"previews/{asset_id}.jpg")
     stored_envelope = envelope_store.load("sandbox-lifecycle-0001")
     assert stored_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
-    with pytest.raises(AssetUnavailableError, match="explicit allow_trash"):
-        retrieval_service.retrieve(asset_id)
-    trashed_retrieval = retrieval_service.retrieve(
-        asset_id, include_preview=True, allow_trash=True
-    )
-    assert trashed_retrieval.content == b"verified original bytes"
-    assert trashed_retrieval.preview_content == b"verified preview bytes"
-
-    # Restore through a second authenticated lifecycle operation. This proves
-    # the same adapter stack can move the pair back to its registered active roots.
-    restore_result = lifecycle_service.execute(
-        actor,
-        asset_id=asset_id,
-        target=AssetStatus.ACTIVE,
-        operation_id="sandbox-restore-0001",
-        expected_asset_revision=2,
-        reason="sandbox lifecycle restore integration test",
-    )
-
-    assert restore_result.record.status is AssetStatus.ACTIVE
-    assert restore_result.status is OperationStatus.AUDIT_COMMITTED
-    assert record_store.load().record == restore_result.record
-    assert constructed["binary_store"].read(f"assets/{asset_id}.bin") == b"verified original bytes"
-    assert constructed["binary_store"].read(f"previews/{asset_id}.jpg") == b"verified preview bytes"
-    with pytest.raises(BinaryObjectNotFoundError):
-        constructed["binary_store"].read(f"trash/{asset_id}.original.bin")
-    with pytest.raises(BinaryObjectNotFoundError):
-        constructed["binary_store"].read(f"trash/{asset_id}.preview.bin")
-    restored_envelope = envelope_store.load("sandbox-restore-0001")
-    assert restored_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
-    restored_retrieval = retrieval_service.retrieve(asset_id, include_preview=True)
-    assert restored_retrieval.content == b"verified original bytes"
-    assert restored_retrieval.preview_content == b"verified preview bytes"
-
-    # Return the asset to Trash, then permanently delete only with a creator
-    # approval cryptographically verified by the trusted-host adapter.
-    final_trash = lifecycle_service.execute(
-        actor,
-        asset_id=asset_id,
-        target=AssetStatus.TRASH,
-        operation_id="sandbox-final-trash-0001",
-        expected_asset_revision=3,
-        reason="sandbox final cleanup preparation",
-    )
-    assert final_trash.record.status is AssetStatus.TRASH
+    # Legacy Trash records are retained only for creator-approved cleanup.
+    # They cannot be retrieved, even with a caller-supplied override.
+    with pytest.raises(AssetUnavailableError, match="permanent-delete-only"):
+        retrieval_service.retrieve(asset_id, include_preview=True)
+    with pytest.raises(InvalidAssetTransitionError, match="not permitted"):
+        lifecycle_service.execute(
+            actor,
+            asset_id=asset_id,
+            target=AssetStatus.ACTIVE,
+            operation_id="sandbox-restore-0001",
+            expected_asset_revision=2,
+            reason="restore is disabled by the permanent-delete-only policy",
+        )
+    assert record_store.load().record.status is AssetStatus.TRASH
+    assert constructed["binary_store"].read(f"trash/{asset_id}.original.bin") == b"verified original bytes"
+    assert constructed["binary_store"].read(f"trash/{asset_id}.preview.bin") == b"verified preview bytes"
     approval = CreatorApproval(
         approval_id="sandbox-approval-0001",
         project_id=registration.project_id,
@@ -561,7 +532,7 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
         asset_id=asset_id,
         target=AssetStatus.PERMANENTLY_DELETED,
         operation_id="sandbox-delete-0001",
-        expected_asset_revision=4,
+        expected_asset_revision=2,
         reason="approved sandbox permanent deletion",
         creator_approval=approval,
     )
