@@ -2,7 +2,7 @@
 from __future__ import annotations
 from .host_auth import HostActorAssertion
 from .host_auth_security import TrustedHostActorSecurity
-from .host_identity import HostSessionValidator
+from .host_identity import HostSessionIdentity, HostSessionValidationError, HostSessionValidator
 
 class TrustedHostActorAssertionBoundary:
     """Issue project-scoped assertions only from deployment-validated sessions."""
@@ -17,6 +17,8 @@ class TrustedHostActorAssertionBoundary:
     def issue_assertion(self, session: object, *, project_id: str) -> HostActorAssertion:
         """Validate the host session first, then issue a short-lived signed assertion."""
         verified = self.session_validator.validate_session(session)
+        if not isinstance(verified, HostSessionIdentity):
+            raise HostSessionValidationError("session validator did not return a verified HostSessionIdentity")
         return self.security.issuer.issue(
             actor_identity=verified.identity,
             project_id=project_id,

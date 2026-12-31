@@ -99,3 +99,42 @@ def test_github_boundary_rejects_missing_secret_and_invalid_session_fail_closed(
     with pytest.raises(Exception, match="signing key"):
         boundary.issue_assertion("valid-session", project_id="project-a")
     assert transport.paths == set()
+
+
+
+@pytest.mark.parametrize("empty_session", [None, "", "   ", b"", b"   "])
+def test_callback_session_validator_rejects_empty_session_before_provider_call(empty_session):
+    calls = []
+    validator = CallbackHostSessionValidator(
+        lambda session: calls.append(session) or HostSessionIdentity(IDENTITY, "oidc")
+    )
+    with pytest.raises(HostSessionValidationError, match="non-empty"):
+        validator.validate_session(empty_session)
+    assert calls == []
+
+
+def test_assertion_boundary_rejects_untyped_custom_validator_result_before_signing():
+    class UntypedValidator:
+        def validate_session(self, session):
+            return type("UntrustedResult", (), {
+                "identity": IDENTITY,
+                "authentication_method": "oidc",
+            })()
+
+    calls = []
+    security = build_trusted_host_actor_security(
+        key_resolver=CallbackHostAssertionKeyResolver(
+            lambda key_id: calls.append(key_id) or b"k" * 32
+        ),
+        replay_guard=type("Guard", (), {
+            "claim_once": lambda self, assertion_id, expires_at: True
+        })(),
+        key_id="key-v1", host_issuer="https://host.example",
+        audience="pawn-storage", clock=lambda: NOW,
+    )
+    boundary = TrustedHostActorAssertionBoundary(
+        session_validator=UntypedValidator(), security=security
+    )
+    with pytest.raises(HostSessionValidationError, match="did not return"):
+        boundary.issue_assertion("opaque-session", project_id="project-a")
+    assert calls == []
