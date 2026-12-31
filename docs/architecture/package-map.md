@@ -23,7 +23,7 @@ This is a navigation aid for the current `src/pawn_storage` package, not a promi
 ## Binary storage, upload and retrieval
 
 - `binary_store.py`: binary-store contracts and shared integrity expectations.
-- `asset_archive.py`, `archive_deletion.py`: provider-read-back-verified ZIP export and the fail-closed archive-before-permanent-delete orchestration decorator.
+- `asset_archive.py`, `archive_deletion.py`: provider-read-back-verified ZIP export; exact archive bytes are durably reserved before new writes, committed only after verification, and uncertain outcomes remain reserved for reconciliation before permanent deletion.
 - `github_transport.py`: authenticated GitHub Contents HTTP transport.
 - `upload_pipeline.py`, `upload_orchestration.py`: quota-reserved upload workflow and higher-level upload coordination.
 - `retrieval.py`: registry-bound, integrity-verified asset retrieval.
