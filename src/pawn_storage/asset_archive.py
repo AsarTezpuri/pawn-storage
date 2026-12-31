@@ -162,11 +162,6 @@ class VerifiedAssetArchiveExporter:
         except Exception as exc:
             raise AssetArchiveError("could not inspect the requested archive path") from exc
 
-        if before_create is not None:
-            if not callable(before_create):
-                raise ValueError("before_create must be callable")
-            before_create(len(archive_bytes), archive_digest)
-
         if existing_archive is not None:
             self._verify_archive(existing_archive, members, ids)
             if hashlib.sha256(existing_archive).hexdigest() != archive_digest:
@@ -180,6 +175,11 @@ class VerifiedAssetArchiveExporter:
                 member_names=tuple(sorted(members)),
                 verification_method="provider_readback_zip_crc_inventory_and_member_sha256",
             )
+
+        if before_create is not None:
+            if not callable(before_create):
+                raise ValueError("before_create must be callable")
+            before_create(len(archive_bytes), archive_digest)
 
         try:
             created = self.backend.create(
