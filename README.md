@@ -419,3 +419,48 @@ Not confirmed as implemented end-to-end on current main:
 
 
 - **2026-12-31:** PR #88 merged after exact-head CI run #52909232454 passed (475 tests); post-merge `main` CI run #52909291159 also passed (475 tests). Added an end-to-end HMAC key rotation/revocation test using the callback-backed key resolver: old-key overlap, new-key issuance/verification, immediate old-key rejection after revocation, and refusal to sign with the revoked key. This is an injected in-memory secret lookup, not a live secret-manager integration. Checklist progress remains 87.5%; production secret-manager wiring, identity/session validation and credential operations remain open. Squash merge: `594ac3899579399a385d9a7cce62c542c124363bdbcf8d77a854848a2f49d8c6`.
+
+
+---
+
+# Approved storage policy: permanent deletion and pipeline admission
+
+## Capacity and warnings
+
+The per-project storage ceiling is **800 MB (800,000,000 bytes)**. The quota is hard, not advisory.
+
+| Measured usage | Storage behaviour | Production admission |
+|---|---|---|
+| Below 700 MB | Normal | Allowed only after estimated-output check |
+| At/above 700 MB | First warning | Continue only if reservation fits |
+| At/above 750 MB | Second warning | Continue only if reservation fits |
+| At 800 MB / quota exhausted | Reject new writes | Lock the production pipeline |
+
+The 700 MB and 750 MB thresholds are warnings. At 800 MB, no further asset storage is allowed and the associated production pipeline must be locked before generation or rendering begins. The admission decision must also account for expected asset, preview, metadata and final-MP4 sizes; being below the hard ceiling does not guarantee enough room for a new run.
+
+The engine must expose a fail-closed capacity/admission decision and durable quota reservation so concurrent jobs cannot each consume the same apparent free space. Release or reconcile reservations on terminal outcomes. If expected output size or current inventory cannot be established reliably, deny admission rather than risk exceeding quota.
+
+## Permanent deletion only
+
+The approved lifecycle has no Trash/recycle-bin/soft-delete state and no restore operation. Cleanup is limited to:
+
+1. **Export ZIP, verify, then permanently delete.** The archive must include the selected assets and the required associated metadata/evidence. Verify archive readability, file inventory and integrity before any source deletion. If export or verification fails, do not delete the sources.
+2. **Permanently delete directly.** Execute the authorized permanent deletion for the selected targets without an intermediate Trash stage.
+
+Permanent deletion must retain the required tombstone/audit evidence and preserve Asset ID allocation high-water marks so identifiers are never reused. Dependency checks, registered-creator approval, exact target/operation binding, provider-authenticated absence evidence, idempotency and recovery handling remain mandatory.
+
+## Pipeline-mediated authority
+
+The application/ChatGPT orchestrator must not have direct repository deletion credentials or unrestricted storage write access. It sends a typed request to the trusted pipeline/storage boundary. The engine validates trusted-host identity and scope, registered project and creator authority, operation reason, exact Asset IDs, dependencies, current registry revision, quota/reservation state and replay protection before executing. Every outcome is durably audited.
+
+Read/reuse and regeneration requests also pass through authorized storage interfaces. A rejected MP4 should be rerendered from the existing registered assets; unchanged assets must not be regenerated or duplicated.
+
+## Responsibility boundary
+
+- pawn-storage owns generic quota enforcement, capacity reservations, storage admission, trusted-host controls, verified ZIP export, permanent deletion and audit/reconciliation.
+- Each project repository owns its project-specific assets, previews, final deliverables, registry and project policy.
+- The application orchestrator decides when to request work, but cannot bypass the engine's admission or deletion checks.
+
+## Migration and implementation truth
+
+The current codebase and historical tests still contain Trash/restore lifecycle paths. Those are legacy implementation and test coverage, not the approved target policy. They must be removed or replaced, and the permanent-delete-only lifecycle, export-before-delete verification, hard pipeline lock and reservation-aware admission must be implemented and tested before claiming conformance. This README update documents the approved contract; it does not itself implement those runtime changes.
