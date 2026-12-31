@@ -14,6 +14,7 @@ from .host_auth import AuthenticatedHostActor, HostActorAuthenticationError
 from .lifecycle import InvalidAssetTransitionError
 from .persistence import StoredProjectRegistration
 from .project import ProjectRegistration, ProjectStatus
+from .production_admission import ProductionPipelineAdmissionService
 
 
 class TrustedProjectResolutionError(RuntimeError):
@@ -307,3 +308,98 @@ class TrustedHostLifecycleService:
         if archive_path is not None:
             arguments["archive_path"] = archive_path
         return execute(**arguments)
+
+
+
+class TrustedHostProductionPipelineService:
+    """Authenticate and bind production admission before provider work is invoked."""
+
+    def __init__(
+        self,
+        *,
+        project_resolver: TrustedHostProjectResolver,
+        admission_service_factory: Callable[[TrustedHostProjectContext], object],
+        clock: Callable[[], datetime],
+        max_context_age: timedelta = timedelta(seconds=60),
+    ) -> None:
+        if not isinstance(project_resolver, TrustedHostProjectResolver):
+            raise ValueError("project_resolver must be a TrustedHostProjectResolver")
+        if not callable(admission_service_factory) or not callable(clock):
+            raise ValueError("admission_service_factory and clock must be callable")
+        if not isinstance(max_context_age, timedelta) or max_context_age <= timedelta(0):
+            raise ValueError("max_context_age must be a positive timedelta")
+        self.project_resolver = project_resolver
+        self.admission_service_factory = admission_service_factory
+        self.clock = clock
+        self.max_context_age = max_context_age
+
+    def execute(
+        self,
+        actor: AuthenticatedHostActor,
+        *,
+        operation_id: str,
+        estimate,
+        snapshot,
+        run_pipeline: Callable,
+    ):
+        """Resolve actor/project, verify ledger binding, reserve, then call pipeline."""
+        if not isinstance(actor, AuthenticatedHostActor):
+            raise HostActorAuthenticationError(
+                "a verified authenticated host actor context is required"
+            )
+        if not callable(run_pipeline):
+            raise ValueError("run_pipeline must be callable")
+        context = self.project_resolver.load_active()
+        now = self.clock()
+        context.assert_fresh(at=now, max_age=self.max_context_age)
+        actor.assert_valid_for(project_id=context.registration.project_id, at=now)
+
+        admission_service = self.admission_service_factory(context)
+        if not isinstance(admission_service, ProductionPipelineAdmissionService):
+            raise TrustedProjectBindingError(
+                "trusted-host factory did not return a production pipeline admission service"
+            )
+        registration = context.registration
+        if (
+            admission_service.project_id != registration.project_id
+            or admission_service.policy != registration.quota_policy
+        ):
+            raise TrustedProjectBindingError(
+                "production admission service project or quota policy does not match registration"
+            )
+        ledger_store = admission_service.quota_admission.store
+        expected_binding = {
+            "owner": registration.repository_owner,
+            "repository": registration.repository_name,
+            "branch": registration.default_branch,
+            "project_id": registration.project_id,
+        }
+        for attribute, expected in expected_binding.items():
+            if getattr(ledger_store, attribute, None) != expected:
+                raise TrustedProjectBindingError(
+                    f"production quota ledger {attribute} does not match trusted project registration"
+                )
+        ledger_path = getattr(ledger_store, "path", None)
+        if not isinstance(ledger_path, str) or not ledger_path.strip() or not any(
+            ledger_path == root or ledger_path.startswith(root.rstrip("/") + "/")
+            for root in registration.required_paths
+        ):
+            raise TrustedProjectBindingError(
+                "production quota ledger path is outside registered project roots"
+            )
+
+        def guarded_pipeline(admission):
+            # Reservation persistence may take time. Revalidate the actor and
+            # project context immediately before the first provider callback.
+            callback_time = self.clock()
+            context.assert_fresh(at=callback_time, max_age=self.max_context_age)
+            actor.assert_valid_for(project_id=registration.project_id, at=callback_time)
+            return run_pipeline(admission)
+
+        return admission_service.execute(
+            operation_id,
+            estimate=estimate,
+            snapshot=snapshot,
+            now=now,
+            run_pipeline=guarded_pipeline,
+        )
