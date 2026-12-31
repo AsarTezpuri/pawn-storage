@@ -110,10 +110,9 @@ class ArchiveBeforeDeleteService:
             if existing.size_bytes != size_bytes:
                 raise ArchiveBeforeDeleteError("archive reservation size changed for this operation")
             if existing.status == QuotaReservationStatus.COMMITTED:
-                expected = f"archive-sha256:{digest};size:{size_bytes}"
-                if existing.resolution_evidence != expected:
-                    raise ArchiveBeforeDeleteError("committed archive reservation evidence does not match this ZIP")
-                return
+                raise ArchiveBeforeDeleteError(
+                    "archive quota is already committed but the archive path is absent; reconcile before recreating"
+                )
             if existing.status == QuotaReservationStatus.RECONCILIATION_REQUIRED:
                 raise ArchiveBeforeDeleteError("archive reservation requires reconciliation before retry")
             if existing.status != QuotaReservationStatus.RESERVED:
