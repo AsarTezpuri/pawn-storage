@@ -11,6 +11,9 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import pytest
 
 from pawn_storage.audit import AuditEvent, GitHubContentsAuditEventStore
+from pawn_storage.creator_approval import (
+    CreatorApproval, CreatorApprovalDecision, RegisteredCreatorApprovalVerifier,
+)
 from pawn_storage.binary_store import BinaryObjectNotFoundError, GitHubContentsBinaryObjectStore
 from pawn_storage.operation_envelope import GitHubContentsOperationEnvelopeStore, OperationStatus
 from pawn_storage.lifecycle_objects import LifecycleObjectExecutor
@@ -158,6 +161,11 @@ def make_registration():
     )
 
 
+
+class AcceptSandboxApprovalProof:
+    def verify(self, approval):
+        return True
+
 def test_registration_store_round_trip_and_conditional_update_over_http_transport():
     api = StatefulGitHubAPI()
     transport = make_transport(api)
@@ -281,6 +289,7 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
     registration = replace(
         make_registration(),
         required_paths=("assets", "previews", "trash", "registry", "operations", "audit"),
+        creator_identity=CreatorIdentity("https://identity.example", "creator-1"),
     )
     registration_store = GitHubContentsRegistrationStore(
         owner="example", repository="sample-assets",
@@ -446,6 +455,7 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
             )
         ),
         project_registration=registration,
+        approval_verifier=RegisteredCreatorApprovalVerifier(AcceptSandboxApprovalProof()),
         clock=lambda: now,
     )
     lifecycle_service = TrustedHostLifecycleService(
@@ -496,4 +506,48 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
         constructed["binary_store"].read(f"trash/{asset_id}.preview.bin")
     restored_envelope = envelope_store.load("sandbox-restore-0001")
     assert restored_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
+
+    # Return the asset to Trash, then permanently delete only with a creator
+    # approval cryptographically verified by the trusted-host adapter.
+    final_trash = lifecycle_service.execute(
+        actor,
+        asset_id=asset_id,
+        target=AssetStatus.TRASH,
+        operation_id="sandbox-final-trash-0001",
+        expected_asset_revision=3,
+        reason="sandbox final cleanup preparation",
+    )
+    assert final_trash.record.status is AssetStatus.TRASH
+    approval = CreatorApproval(
+        approval_id="sandbox-approval-0001",
+        project_id=registration.project_id,
+        asset_id=asset_id,
+        operation_id="sandbox-delete-0001",
+        transition="trash_to_permanently_deleted",
+        approver_identity=registration.creator_identity,
+        decision=CreatorApprovalDecision.APPROVED,
+        approved_at=now,
+        scope="exact_asset_operation",
+        integrity_reference="sandbox-approval-proof-0001",
+        reason="approved sandbox cleanup",
+    )
+    deleted = lifecycle_service.execute(
+        actor,
+        asset_id=asset_id,
+        target=AssetStatus.PERMANENTLY_DELETED,
+        operation_id="sandbox-delete-0001",
+        expected_asset_revision=4,
+        reason="approved sandbox permanent deletion",
+        creator_approval=approval,
+    )
+
+    assert deleted.record.status is AssetStatus.PERMANENTLY_DELETED
+    assert deleted.status is OperationStatus.AUDIT_COMMITTED
+    assert record_store.load().record == deleted.record
+    with pytest.raises(BinaryObjectNotFoundError):
+        constructed["binary_store"].read(f"trash/{asset_id}.original.bin")
+    with pytest.raises(BinaryObjectNotFoundError):
+        constructed["binary_store"].read(f"trash/{asset_id}.preview.bin")
+    deleted_envelope = envelope_store.load("sandbox-delete-0001")
+    assert deleted_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
 
