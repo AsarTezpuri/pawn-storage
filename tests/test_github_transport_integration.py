@@ -17,6 +17,7 @@ from pawn_storage.creator_approval import (
 from pawn_storage.binary_store import BinaryObjectNotFoundError, GitHubContentsBinaryObjectStore
 from pawn_storage.operation_envelope import GitHubContentsOperationEnvelopeStore, OperationStatus
 from pawn_storage.lifecycle_objects import LifecycleObjectExecutor
+from pawn_storage.lifecycle import InvalidAssetTransitionError
 from pawn_storage.lifecycle_operation import LifecycleOperationCoordinator
 from pawn_storage.persistence import (
     ContentsHTTPError,
