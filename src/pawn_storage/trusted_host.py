@@ -205,10 +205,6 @@ class TrustedHostAssetUploadService:
             raise HostActorAuthenticationError(
                 "a verified authenticated host actor context is required"
             )
-        if getattr(target, "value", target) == "trash":
-            raise InvalidAssetTransitionError(
-                "Active → Trash writes are disabled at the trusted-host boundary; use approved permanent cleanup"
-            )
         context = self.project_resolver.load_active()
         now = self.clock()
         context.assert_fresh(at=now, max_age=self.max_context_age)
@@ -270,6 +266,10 @@ class TrustedHostLifecycleService:
         if not isinstance(actor, AuthenticatedHostActor):
             raise HostActorAuthenticationError(
                 "a verified authenticated host actor context is required"
+            )
+        if getattr(target, "value", target) == "trash":
+            raise InvalidAssetTransitionError(
+                "Active → Trash writes are disabled at the trusted-host boundary; use approved permanent cleanup"
             )
         context = self.project_resolver.load_active()
         now = self.clock()
