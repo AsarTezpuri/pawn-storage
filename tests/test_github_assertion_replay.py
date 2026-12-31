@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from pawn_storage import ContentsHTTPError, GitHubContentsHostAssertionReplayGuard
+from pawn_storage import GitHubContentsHostAssertionReplayGuard
+from pawn_storage.persistence import ContentsHTTPError
 
 
 NOW = datetime(2026, 12, 31, 12, 0, tzinfo=timezone.utc)
