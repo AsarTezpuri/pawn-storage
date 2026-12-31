@@ -35,6 +35,11 @@ from pawn_storage.registry import (
 
 NOW = datetime(2026, 12, 29, 18, 0, tzinfo=timezone.utc)
 IDENTITY = CreatorIdentity("https://identity.example", "actor-42")
+
+
+class AcceptApprovalProof:
+    def verify(self, approval):
+        return True
 ACTOR = AuthenticatedHostActor(
     actor_identity=IDENTITY, project_id="talesmith",
     authenticated_at=NOW - timedelta(minutes=1),
