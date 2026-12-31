@@ -70,6 +70,7 @@ from .trusted_host import (
     TrustedHostProjectContext, TrustedHostProjectResolver,
     TrustedProjectBindingError, TrustedProjectInactiveError,
     TrustedProjectNotRegisteredError, TrustedProjectResolutionError,
+    TrustedHostProductionPipelineService,
 )
 from .upload_orchestration import (
     BinaryUploadReceipt, QuotaAwareBinaryUploadService, UploadReconciliationRequiredError,
@@ -144,6 +145,7 @@ __all__ = [
     "TrustedHostProjectContext", "TrustedHostProjectResolver",
     "TrustedProjectResolutionError", "TrustedProjectNotRegisteredError",
     "TrustedProjectBindingError", "TrustedProjectInactiveError",
+    "TrustedHostProductionPipelineService",
     "CreatorApproval", "CreatorApprovalDecision", "CreatorApprovalError",
     "CreatorApprovalRejectedError", "CreatorApprovalVerificationError",
     "VerifiedCreatorApproval", "ApprovalProofVerifier", "RegisteredCreatorApprovalVerifier",
