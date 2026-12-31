@@ -542,7 +542,7 @@ def test_trusted_host_revalidates_actor_after_reservation_before_provider_callba
         pipeline_runner=lambda context, actor, admission, request: called.append(admission),
     )
     called = []
-    with pytest.raises(HostActorAuthenticationError, match="expired"):
+    with pytest.raises(HostActorAuthenticationError, match="not currently valid"):
         host.execute(
             authenticated_actor(), operation_id="trusted-prod-op-0004",
             estimate=ProductionOutputEstimate(1, 1, 1, 1),
