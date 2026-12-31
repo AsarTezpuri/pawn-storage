@@ -23,7 +23,7 @@ an identity provider, secret manager, GitHub App, or production credentials.
 3. **Replay-state repository.** Configure a dedicated private repository and
    branch for replay markers. The injected GitHub transport must be
    authenticated with narrowly scoped Contents access to that repository.
-   Do not point the replay guard at TS-assets or another user's project data.
+   Do not point the replay guard at ResourceMason-TS or another user's project data.
    Protect the repository and restrict write access to the trusted host
    workload. The marker create is a durable create-only operation; a duplicate
    or uncertain write must deny authentication.
