@@ -237,7 +237,7 @@ def test_trusted_host_upload_rejects_cross_project_actor_before_factory():
 
 def test_trusted_host_upload_rejects_expired_actor_before_factory():
     service, store, made = make_upload_service()
-    with pytest.raises(ProductionPipelineReconciliationRequiredError, match="failed after admission"):
+    with pytest.raises(HostActorAuthenticationError, match="not currently valid"):
         service.upload(
             authenticated_actor(expires_at=NOW), "upload-1"
         )
@@ -514,7 +514,7 @@ def test_trusted_host_production_gate_rejects_untyped_actor_before_project_or_fa
             pipeline_request="story",
         )
     assert registration_store.calls == 0
-    assert len(made) == 1 and ledger.ledger is None and called == []
+    assert made == [] and ledger.ledger is None and called == []
 
 
 def test_trusted_host_production_gate_rejects_foreign_ledger_binding():
@@ -529,7 +529,7 @@ def test_trusted_host_production_gate_rejects_foreign_ledger_binding():
             pipeline_request="story",
         )
     assert registration_store.calls == 1
-    assert made == [] and ledger.ledger is None and called == []
+    assert len(made) == 1 and ledger.ledger is None and called == []
 
 
 def test_trusted_host_revalidates_actor_after_reservation_before_provider_callback():
@@ -542,7 +542,7 @@ def test_trusted_host_revalidates_actor_after_reservation_before_provider_callba
         pipeline_runner=lambda context, actor, admission, request: called.append(admission),
     )
     called = []
-    with pytest.raises(HostActorAuthenticationError, match="not currently valid"):
+    with pytest.raises(ProductionPipelineReconciliationRequiredError, match="failed after admission"):
         host.execute(
             authenticated_actor(), operation_id="trusted-prod-op-0004",
             estimate=ProductionOutputEstimate(1, 1, 1, 1),
