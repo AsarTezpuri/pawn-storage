@@ -14,11 +14,23 @@ from pawn_storage.audit import AuditEvent, GitHubContentsAuditEventStore
 from pawn_storage.binary_store import GitHubContentsBinaryObjectStore
 from pawn_storage.persistence import (
     ContentsHTTPError,
+    GitHubContentsAssetRecordStore,
     GitHubContentsRegistrationStore,
     RegistrationConflictError,
 )
-from pawn_storage.project import ProjectRegistration, ProjectStatus
+from pawn_storage.counter_persistence import GitHubContentsAssetIdCounterStore
+from pawn_storage.allocator import AssetIdAllocator
+from pawn_storage.binary_store import GitHubContentsBinaryObjectStore
+from pawn_storage.host_auth import AuthenticatedHostActor
+from pawn_storage.mutation_queue import ProjectMutationQueue
+from pawn_storage.project import CreatorIdentity, ProjectRegistration, ProjectStatus
 from pawn_storage.quota import QuotaPolicy
+from pawn_storage.quota_admission import MeasuredUsageSnapshot, QuotaAdmissionService
+from pawn_storage.quota_persistence import GitHubContentsQuotaReservationStore
+from pawn_storage.quota_reservations import QuotaReservationStatus
+from pawn_storage.registry import AssetScope
+from pawn_storage.trusted_host import TrustedHostAssetUploadService, TrustedHostProjectResolver
+from pawn_storage.upload_pipeline import AssetUploadCoordinator
 from pawn_storage.github_transport import GitHubContentsHTTPTransport
 from pawn_storage.github_assertion_replay import GitHubContentsHostAssertionReplayGuard
 
@@ -256,3 +268,145 @@ def test_github_replay_guard_does_not_accept_unknown_write_outcome():
             "assertion-replay-uncertain",
             datetime(2026, 12, 29, 12, 5, tzinfo=timezone.utc),
         )
+
+def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_transport():
+    api = StatefulGitHubAPI()
+    transport = make_transport(api)
+    now = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
+    registration = replace(
+        make_registration(),
+        required_paths=("assets", "previews", "registry"),
+    )
+    registration_store = GitHubContentsRegistrationStore(
+        owner="example", repository="sample-assets",
+        path="registry/state/project.json", branch="main", transport=transport,
+    )
+    registration_store.create(registration, message="register sandbox project")
+
+    project_resolver = TrustedHostProjectResolver(
+        store=registration_store,
+        project_id=registration.project_id,
+        repository_owner=registration.repository_owner,
+        repository_name=registration.repository_name,
+        default_branch=registration.default_branch,
+        registration_path="registry/state/project.json",
+        clock=lambda: now,
+    )
+    actor = AuthenticatedHostActor(
+        actor_identity=CreatorIdentity("https://identity.example", "creator-1"),
+        project_id=registration.project_id,
+        authenticated_at=now - timedelta(seconds=5),
+        expires_at=now + timedelta(minutes=2),
+        authentication_method="oidc",
+        verification_reference="sandbox-proof-1",
+    )
+    queue = ProjectMutationQueue()
+    constructed = {}
+
+    def coordinator_factory(context):
+        selected = context.registration
+        quota_store = GitHubContentsQuotaReservationStore(
+            owner=selected.repository_owner,
+            repository=selected.repository_name,
+            branch=selected.default_branch,
+            project_id=selected.project_id,
+            transport=transport,
+        )
+        counter_store = GitHubContentsAssetIdCounterStore(
+            owner=selected.repository_owner,
+            repository=selected.repository_name,
+            branch=selected.default_branch,
+            project_id=selected.project_id,
+            project_code=selected.project_code,
+            transport=transport,
+        )
+        binary_store = GitHubContentsBinaryObjectStore(
+            owner=selected.repository_owner,
+            repository=selected.repository_name,
+            branch=selected.default_branch,
+            transport=transport,
+        )
+        record_stores = {}
+
+        def record_store_resolver(asset_id):
+            store = GitHubContentsAssetRecordStore(
+                owner=selected.repository_owner,
+                repository=selected.repository_name,
+                branch=selected.default_branch,
+                path=f"registry/records/{asset_id}.json",
+                transport=transport,
+            )
+            record_stores[asset_id] = store
+            return store
+
+        admission = QuotaAdmissionService(
+            quota_store,
+            mutation_guard=queue.guard(selected.project_id),
+            policy=selected.quota_policy,
+        )
+        coordinator = AssetUploadCoordinator(
+            registration=selected,
+            allocator=AssetIdAllocator(counter_store),
+            quota_admission=admission,
+            binary_store=binary_store,
+            record_store_resolver=record_store_resolver,
+            binary_path_resolver=lambda asset_id, role: (
+                f"assets/{asset_id}.bin" if role == "original"
+                else f"previews/{asset_id}.jpg"
+            ),
+            clock=lambda: now,
+        )
+        constructed.update(
+            quota_store=quota_store,
+            counter_store=counter_store,
+            binary_store=binary_store,
+            record_stores=record_stores,
+        )
+        return coordinator
+
+    service = TrustedHostAssetUploadService(
+        project_resolver=project_resolver,
+        coordinator_factory=coordinator_factory,
+        clock=lambda: now,
+    )
+    snapshot = MeasuredUsageSnapshot(
+        0, 0, 0, "sandbox-inventory-before-upload", now,
+    )
+
+    receipt = service.upload(
+        actor,
+        "sandbox-upload-0001",
+        scope=AssetScope("story", "th.fu.mo.ni"),
+        purpose_code="bg",
+        file_type_code="img",
+        original_filename="scene.webp",
+        stored_filename="scene.bin",
+        mime_type="image/webp",
+        extension=".webp",
+        original_content=b"verified original bytes",
+        preview_content=b"verified preview bytes",
+        snapshot=snapshot,
+        message="upload sandbox scene",
+    )
+
+    asset_id = receipt.record.asset_id
+    assert asset_id == "sp-th.fu.mo.ni-bg-img-2912.0001"
+    assert receipt.record_blob_sha
+    assert receipt.record.sha256 == hashlib.sha256(b"verified original bytes").hexdigest()
+    assert receipt.record.preview_sha256 == hashlib.sha256(b"verified preview bytes").hexdigest()
+    stored_record = constructed["record_stores"][asset_id].load()
+    assert stored_record.record == receipt.record
+
+    stored_quota = constructed["quota_store"].load()
+    reservation = stored_quota.ledger.reservations[0]
+    assert reservation.status is QuotaReservationStatus.COMMITTED
+    assert reservation.size_bytes == len(b"verified original bytes") + len(b"verified preview bytes")
+    assert stored_quota.ledger.reserved_bytes == 0
+
+    stored_counter = constructed["counter_store"].load(
+        constructed["counter_store"]._scope_from_asset_record(receipt.record)
+    ) if hasattr(constructed["counter_store"], "_scope_from_asset_record") else None
+    assert constructed["binary_store"].read(f"assets/{asset_id}.bin") == b"verified original bytes"
+    assert constructed["binary_store"].read(f"previews/{asset_id}.jpg") == b"verified preview bytes"
+    assert len(api.files) == 5
+
