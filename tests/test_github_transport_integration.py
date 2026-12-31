@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import pytest
 
 from pawn_storage.audit import AuditEvent, GitHubContentsAuditEventStore
-from pawn_storage.binary_store import GitHubContentsBinaryObjectStore
+from pawn_storage.binary_store import BinaryObjectNotFoundError, GitHubContentsBinaryObjectStore
 from pawn_storage.operation_envelope import GitHubContentsOperationEnvelopeStore, OperationStatus
 from pawn_storage.lifecycle_objects import LifecycleObjectExecutor
 from pawn_storage.lifecycle_operation import LifecycleOperationCoordinator
@@ -459,12 +459,10 @@ def test_trusted_host_upload_composes_real_github_contents_adapters_over_http_tr
     assert record_store.load().record == lifecycle_result.record
     assert constructed["binary_store"].read(f"trash/{asset_id}.original.bin") == b"verified original bytes"
     assert constructed["binary_store"].read(f"trash/{asset_id}.preview.bin") == b"verified preview bytes"
-    with pytest.raises(ContentsHTTPError) as original_absent:
+    with pytest.raises(BinaryObjectNotFoundError):
         constructed["binary_store"].read(f"assets/{asset_id}.bin")
-    assert original_absent.value.status_code == 404
-    with pytest.raises(ContentsHTTPError) as preview_absent:
+    with pytest.raises(BinaryObjectNotFoundError):
         constructed["binary_store"].read(f"previews/{asset_id}.jpg")
-    assert preview_absent.value.status_code == 404
     stored_envelope = envelope_store.load("sandbox-lifecycle-0001")
     assert stored_envelope.envelope.status is OperationStatus.AUDIT_COMMITTED
     assert len(api.files) == 8
