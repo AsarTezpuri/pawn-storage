@@ -401,3 +401,50 @@ def test_security_factory_rejects_issuer_lifetime_longer_than_verifier_policy():
             assertion_lifetime=timedelta(minutes=3),
             max_assertion_lifetime=timedelta(minutes=2),
         )
+
+
+
+def test_deployment_key_rotation_accepts_overlap_then_revokes_old_key():
+    keys = {"host-key-v1": b"v" * 32}
+    resolver = CallbackHostAssertionKeyResolver(lambda key_id: keys.get(key_id))
+    replay_guard = ReplayGuard()
+
+    def issuer(key_id):
+        return HMACHostActorAssertionIssuer(
+            key_resolver=resolver,
+            key_id=key_id,
+            host_issuer="https://trusted-host.example",
+            audience="pawn-storage",
+            lifetime=timedelta(minutes=2),
+            clock=lambda: NOW,
+        )
+
+    verifier = HMACHostActorProofVerifier(
+        key_resolver=resolver,
+        replay_guard=replay_guard,
+        expected_issuer="https://trusted-host.example",
+        expected_audience="pawn-storage",
+        clock=lambda: NOW,
+    )
+
+    old_key_assertion_during_overlap = issuer("host-key-v1").issue(
+        actor_identity=IDENTITY, project_id="talesmith", authentication_method="oidc"
+    )
+    assert verifier.verify(old_key_assertion_during_overlap) is True
+
+    keys["host-key-v2"] = b"w" * 32
+    new_key_assertion = issuer("host-key-v2").issue(
+        actor_identity=IDENTITY, project_id="talesmith", authentication_method="oidc"
+    )
+    assert verifier.verify(new_key_assertion) is True
+
+    old_key_assertion_after_revocation = issuer("host-key-v1").issue(
+        actor_identity=IDENTITY, project_id="talesmith", authentication_method="oidc"
+    )
+    del keys["host-key-v1"]
+    assert verifier.verify(old_key_assertion_after_revocation) is False
+
+    with pytest.raises(HostActorAssertionIssuanceError, match="signing key"):
+        issuer("host-key-v1").issue(
+            actor_identity=IDENTITY, project_id="talesmith", authentication_method="oidc"
+        )
