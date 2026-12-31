@@ -16,6 +16,7 @@ from .quota_admission import (
     QuotaOperationAlreadyResolvedError, StaleUsageSnapshotError,
 )
 from .mutation_queue import ProjectMutationQueue, build_process_local_mutation_guard_factory
+from .deployment import SingleWriterDeployment, SingleWriterDeploymentError, validate_single_writer_deployment
 from .host_auth_hmac import HMACHostActorProofVerifier, HostAssertionKeyResolver, HostAssertionReplayGuard, sign_host_actor_assertion
 from .host_auth_key_provider import CallbackHostAssertionKeyResolver
 from .host_auth_issuer import HMACHostActorAssertionIssuer, HostActorAssertionIssuanceError
@@ -123,6 +124,7 @@ __all__ = [
     "MeasuredUsageSnapshot", "MissingUsageSnapshotError", "QuotaAdmissionConflictError",
     "QuotaAdmissionResult", "QuotaAdmissionService", "QuotaExceededError",
     "QuotaOperationAlreadyResolvedError", "StaleUsageSnapshotError", "ProjectMutationQueue", "build_process_local_mutation_guard_factory",
+    "SingleWriterDeployment", "SingleWriterDeploymentError", "validate_single_writer_deployment",
     "HostActorAssertion", "AuthenticatedHostActor", "HostActorAuthenticationError",
     "HostActorProofVerifier", "TrustedHostActorAuthenticator",
     "HMACHostActorProofVerifier", "HostAssertionKeyResolver", "HostAssertionReplayGuard", "sign_host_actor_assertion",
