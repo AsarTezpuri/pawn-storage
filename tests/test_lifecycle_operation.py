@@ -66,6 +66,7 @@ class MemoryRecordStore:
     def __init__(self, record):
         self.record, self.sha = record, "record-sha-1"
         self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
+        self.path = "registry/records/asset.json"
         self.fail_update_once = False
         self.fail_remote_before_update_once = False
         self.fail_remote_after_update_once = False
@@ -102,6 +103,7 @@ class MemoryRecordStore:
 class MemoryEnvelopeStore:
     def __init__(self):
         self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
+        self.root = "operations/envelopes"
         self.items = {}
         self.fail_load_once = False
         self.fail_remote_after_status_once = None
@@ -210,6 +212,7 @@ class MemoryBinaryBackend:
 class MemoryAuditStore:
     def __init__(self):
         self.owner, self.repository, self.branch = "AsarTezpuri", "TS-assets", "main"
+        self.root = "audit"
         self.events = {}
         self.fail_after_append_once = False
         self.fail_readback_once = False
@@ -449,7 +452,7 @@ def make_registration():
     return ProjectRegistration(
         project_id="talesmith", project_code="ts", repository_owner="AsarTezpuri",
         repository_name="TS-assets", default_branch="main",
-        required_paths=("assets", "previews", "registry/records", "registry/indexes",
+        required_paths=("assets", "previews", "trash", "registry/records", "registry/indexes",
                         "registry/state", "audit", "operations/envelopes",
                         "operations/manifests", "operations/bulk-results"),
         quota_policy=QuotaPolicy(800_000_000, (700_000_000, 750_000_000)),
@@ -483,6 +486,76 @@ def test_lifecycle_coordinator_rejects_store_bound_to_another_project_repository
             approval_verifier=RegisteredCreatorApprovalVerifier(AcceptApprovalProof()),
             clock=lambda: NOW,
         )
+
+
+@pytest.mark.parametrize(
+    "binding_target,attribute",
+    [
+        ("record_store", "path"),
+        ("envelope_store", "root"),
+        ("audit_store", "root"),
+    ],
+)
+def test_lifecycle_store_paths_must_be_inside_registered_roots(binding_target, attribute):
+    _, records, backend, envelopes, audit, queue = make_service()
+    selected = {
+        "record_store": records,
+        "envelope_store": envelopes,
+        "audit_store": audit,
+    }[binding_target]
+    setattr(selected, attribute, "unregistered/state.json")
+
+    with pytest.raises(ValueError, match="outside the project's registered required paths"):
+        LifecycleOperationCoordinator(
+            project_id="talesmith", record_store=records, envelope_store=envelopes,
+            object_executor=LifecycleObjectExecutor(backend), audit_store=audit,
+            mutation_queue=queue, dependency_graph_loader=lambda: [records.record],
+            destination_path_resolver=lambda record, target, role: f"trash/{role}/{record.asset_id}",
+            project_registration=make_registration(),
+            approval_verifier=RegisteredCreatorApprovalVerifier(AcceptApprovalProof()),
+            clock=lambda: NOW,
+        )
+
+
+def test_lifecycle_source_asset_path_outside_registered_roots_fails_before_side_effects():
+    service, records, backend, envelopes, audit, queue = make_service()
+    records.record = make_record(repository_path="unregistered/scene.webp")
+    service = LifecycleOperationCoordinator(
+        project_id="talesmith", record_store=records, envelope_store=envelopes,
+        object_executor=LifecycleObjectExecutor(backend), audit_store=audit,
+        mutation_queue=queue, dependency_graph_loader=lambda: [records.record],
+        destination_path_resolver=lambda record, target, role: f"trash/{role}/{record.asset_id}",
+        project_registration=make_registration(),
+        approval_verifier=RegisteredCreatorApprovalVerifier(AcceptApprovalProof()),
+        clock=lambda: NOW,
+    )
+
+    with pytest.raises(ValueError, match="asset original path is outside"):
+        run(service)
+
+    assert backend.create_calls == []
+    assert backend.delete_calls == []
+    assert envelopes.items == {}
+
+
+def test_lifecycle_destination_path_outside_registered_roots_fails_before_side_effects():
+    service, records, backend, envelopes, audit, queue = make_service()
+    service = LifecycleOperationCoordinator(
+        project_id="talesmith", record_store=records, envelope_store=envelopes,
+        object_executor=LifecycleObjectExecutor(backend), audit_store=audit,
+        mutation_queue=queue, dependency_graph_loader=lambda: [records.record],
+        destination_path_resolver=lambda record, target, role: f"unregistered/{role}/{record.asset_id}",
+        project_registration=make_registration(),
+        approval_verifier=RegisteredCreatorApprovalVerifier(AcceptApprovalProof()),
+        clock=lambda: NOW,
+    )
+
+    with pytest.raises(ValueError, match="destination path is outside"):
+        run(service)
+
+    assert backend.create_calls == []
+    assert backend.delete_calls == []
+    assert envelopes.items == {}
 
 
 class AcceptApprovalProof:
