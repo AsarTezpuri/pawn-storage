@@ -32,8 +32,8 @@ NOW = datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc)
 
 def make_registration():
     return ProjectRegistration(
-        project_id="talesmith", project_code="ts", repository_owner="AsarTezpuri",
-        repository_name="TS-assets", default_branch="main",
+        project_id="talesmith", project_code="ts", repository_owner="TasavvurSmith",
+        repository_name="ResourceMason-TS", default_branch="main",
         required_paths=("assets", "previews", "registry/records", "registry/indexes",
                         "registry/state", "audit", "operations/envelopes",
                         "operations/manifests", "operations/bulk-results"),
@@ -64,7 +64,7 @@ def make_approval(record, operation_id="lifecycle-op-0001", *, identity=None, in
 def absence_evidence(role, path):
     from pawn_storage.binary_store import BinaryObjectAbsenceEvidence
     return BinaryObjectAbsenceEvidence(
-        role=role, provider_id="github:AsarTezpuri/TS-assets@main", path=path,
+        role=role, provider_id="github:TasavvurSmith/ResourceMason-TS@main", path=path,
         result="absent_verified",
         verification_method="authenticated_repository_access_then_exact_contents_lookup",
         verified_at=NOW + timedelta(seconds=1),
