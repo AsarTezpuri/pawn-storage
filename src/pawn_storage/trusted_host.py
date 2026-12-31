@@ -261,6 +261,7 @@ class TrustedHostLifecycleService:
         expected_asset_revision: int,
         reason: str,
         creator_approval=None,
+        archive_path: str | None = None,
     ):
         """Resolve current project and actor immediately before lifecycle execution."""
         if not isinstance(actor, AuthenticatedHostActor):
@@ -293,7 +294,7 @@ class TrustedHostLifecycleService:
         now = self.clock()
         context.assert_fresh(at=now, max_age=self.max_context_age)
         actor.assert_valid_for(project_id=context.registration.project_id, at=now)
-        return execute(
+        arguments = dict(
             asset_id=asset_id,
             target=target,
             operation_id=operation_id,
@@ -303,3 +304,6 @@ class TrustedHostLifecycleService:
             at=now,
             creator_approval=creator_approval,
         )
+        if archive_path is not None:
+            arguments["archive_path"] = archive_path
+        return execute(**arguments)
