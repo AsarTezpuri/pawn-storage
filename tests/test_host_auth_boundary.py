@@ -85,7 +85,9 @@ def test_github_boundary_reads_rotated_secret_without_rebuilding_resolver():
 
 def test_github_boundary_rejects_missing_secret_and_invalid_session_fail_closed():
     transport = AtomicReplayTransport()
-    validator = CallbackHostSessionValidator(lambda session: None)
+    validator = CallbackHostSessionValidator(
+        lambda session: HostSessionIdentity(IDENTITY, "oidc") if session == "valid-session" else None
+    )
     boundary = build_github_trusted_host_actor_boundary(
         session_validator=validator, owner="trusted-host", repository="security-state",
         branch="main", transport=transport, secret_lookup=lambda key_id: None,
