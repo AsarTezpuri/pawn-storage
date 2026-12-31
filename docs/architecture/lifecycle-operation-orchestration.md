@@ -91,7 +91,7 @@ Bulk/date-scoped operations are orchestrations of independent per-asset operatio
 4. Integrate registry CAS and immutable audit append, including ambiguous-write recovery.
 5. Add deterministic end-to-end tests using simulated binary, registry, operation-envelope, and audit stores.
 6. Test replay with same/different fingerprints, concurrent requests, partial object moves/deletes, ambiguous provider writes, registry conflicts, and audit append uncertainty.
-7. Only after these tests pass, review the trusted-host deployment boundary. Do not use production credentials or initialize TS-assets production state as part of this milestone.
+7. Only after these tests pass, review the trusted-host deployment boundary. Do not use production credentials or initialize ResourceMason-TS production state as part of this milestone.
 
 ## 9. Explicit non-goals
 
