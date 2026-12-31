@@ -35,7 +35,11 @@ class Guard:
 
 
 class MemoryQuotaStore:
+    owner = "AsarTezpuri"
+    repository = "TS-assets"
+    branch = "main"
     project_id = "talesmith"
+    path = "registry/state/quota-reservations.json"
     def __init__(self):
         self.stored = None
         self.version = 0
