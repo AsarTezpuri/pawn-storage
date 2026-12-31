@@ -122,6 +122,10 @@ class GitHubRepositoryInventoryLoader:
         except (ValueError, UnicodeDecodeError, binascii.Error) as exc:
             raise RepositoryInventoryError("registry blob is not valid UTF-8 JSON") from exc
 
+    def __call__(self) -> MeasuredUsageSnapshot:
+        """Allow trusted host factories to inject this loader as a snapshot callback."""
+        return self.load()
+
     def load(self) -> MeasuredUsageSnapshot:
         """Return a fresh exact-size snapshot for the registered branch."""
         registration = self.registration
@@ -151,7 +155,7 @@ class GitHubRepositoryInventoryLoader:
                 if record.repository_path in by_original:
                     raise RepositoryInventoryError("multiple registry records claim one source object")
                 by_original[record.repository_path] = record
-            if record.preview_path is not None:
+            if record.status is not AssetStatus.PERMANENTLY_DELETED and record.preview_path is not None:
                 if record.preview_path in by_preview:
                     raise RepositoryInventoryError("multiple registry records claim one preview object")
                 by_preview[record.preview_path] = record
