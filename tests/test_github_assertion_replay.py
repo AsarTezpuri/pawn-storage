@@ -108,3 +108,39 @@ def test_claim_path_rejects_empty_or_oversized_assertion_ids():
         guard.claim_path(" ")
     with pytest.raises(ValueError, match="assertion_id"):
         guard.claim_path("x" * 1025)
+
+
+
+def test_concurrent_claims_for_same_assertion_have_exactly_one_winner():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Lock
+
+    class AtomicCreateOnlyTransport:
+        def __init__(self):
+            self.barrier = Barrier(2)
+            self.lock = Lock()
+            self.claimed_paths = set()
+            self.calls = []
+
+        def request(self, method, url, *, json=None):
+            self.barrier.wait(timeout=5)
+            with self.lock:
+                self.calls.append((method, url, json))
+                if url in self.claimed_paths:
+                    raise ContentsHTTPError(422, "already exists")
+                self.claimed_paths.add(url)
+                return {"content": {"sha": "created-blob-sha"}}
+
+    transport = AtomicCreateOnlyTransport()
+    guard = build_guard(transport)
+    expires_at = NOW + timedelta(minutes=1)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(
+            lambda _: guard.claim_once("racing-assertion", expires_at), range(2)
+        ))
+
+    assert sorted(results) == [False, True]
+    assert len(transport.calls) == 2
+    assert len(transport.claimed_paths) == 1
+    assert transport.calls[0][1] == transport.calls[1][1]
