@@ -73,6 +73,7 @@ class MemoryQuotaStore:
 
 class MemoryCounterStore:
     owner = "AsarTezpuri"
+    path_root = "registry/state/counters"
     repository = "TS-assets"
     branch = "main"
     project_id = "talesmith"
@@ -182,10 +183,10 @@ def make_registration(limit=800_000_000, status=ProjectStatus.ACTIVE):
     )
 
 
-def make_coordinator(*, limit=800_000_000, registration=None, mutation_guard=None, record_store_resolver=None):
+def make_coordinator(*, limit=800_000_000, registration=None, mutation_guard=None, record_store_resolver=None, counter_store=None):
     registration = registration or make_registration(limit=limit)
     quota_store = MemoryQuotaStore()
-    counter_store = MemoryCounterStore()
+    counter_store = counter_store or MemoryCounterStore()
     binary = MemoryBinaryStore()
     record_store = MemoryRecordStore()
     admission = QuotaAdmissionService(
@@ -435,6 +436,22 @@ def test_quota_ledger_store_without_path_is_rejected():
             binary_path_resolver=lambda asset_id, role: f"assets/{asset_id}.{role}",
             clock=lambda: NOW,
         )
+
+
+def test_asset_id_counter_requires_exact_registered_repository_binding():
+    counter_store = MemoryCounterStore()
+    counter_store.repository = None
+
+    with pytest.raises(AssetUploadProjectError, match="Asset ID counter repository"):
+        make_coordinator(counter_store=counter_store)
+
+
+def test_asset_id_counter_path_root_must_be_registered():
+    counter_store = MemoryCounterStore()
+    counter_store.path_root = "unregistered/counters"
+
+    with pytest.raises(AssetUploadProjectError, match="Asset ID counter path root is outside"):
+        make_coordinator(counter_store=counter_store)
 
 
 def test_upload_stores_and_paths_must_be_bound_to_registered_project():

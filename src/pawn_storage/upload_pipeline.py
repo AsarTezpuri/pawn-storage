@@ -140,10 +140,26 @@ class AssetUploadCoordinator:
             ("project_code", registration.project_code),
         ):
             actual = getattr(counter_store, name, None)
-            if actual is not None and actual != expected:
+            if actual != expected:
                 raise AssetUploadProjectError(
                     f"Asset ID counter {name} does not match project registration"
                 )
+        counter_path_root = getattr(counter_store, "path_root", None)
+        if not isinstance(counter_path_root, str) or not counter_path_root.strip():
+            raise AssetUploadProjectError(
+                "Asset ID counter store must expose its repository-relative path root"
+            )
+        counter_path_root = _safe_path(
+            counter_path_root, name="Asset ID counter path root"
+        )
+        if not any(
+            counter_path_root == root
+            or counter_path_root.startswith(root.rstrip("/") + "/")
+            for root in registration.required_paths
+        ):
+            raise AssetUploadProjectError(
+                "Asset ID counter path root is outside the project's registered required paths"
+            )
         if not callable(record_store_resolver) or not callable(binary_path_resolver):
             raise ValueError("record and binary path resolvers must be callable")
         if not callable(clock):
