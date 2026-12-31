@@ -35,8 +35,8 @@ class Guard:
 
 
 class MemoryQuotaStore:
-    owner = "AsarTezpuri"
-    repository = "TS-assets"
+    owner = "TasavvurSmith"
+    repository = "ResourceMason-TS"
     branch = "main"
     project_id = "talesmith"
     path = "registry/state/quota-reservations.json"
@@ -72,9 +72,9 @@ class MemoryQuotaStore:
 
 
 class MemoryCounterStore:
-    owner = "AsarTezpuri"
+    owner = "TasavvurSmith"
     path_root = "registry/state/counters"
-    repository = "TS-assets"
+    repository = "ResourceMason-TS"
     branch = "main"
     project_id = "talesmith"
     project_code = "ts"
@@ -100,8 +100,8 @@ class MemoryCounterStore:
 
 
 class MemoryBinaryStore:
-    owner = "AsarTezpuri"
-    repository = "TS-assets"
+    owner = "TasavvurSmith"
+    repository = "ResourceMason-TS"
     branch = "main"
     def __init__(self):
         self.objects = {}
@@ -138,8 +138,8 @@ class MemoryBinaryStore:
 
 
 class MemoryRecordStore:
-    owner = "AsarTezpuri"
-    repository = "TS-assets"
+    owner = "TasavvurSmith"
+    repository = "ResourceMason-TS"
     branch = "main"
     path = "registry/assets/record.json"
     def __init__(self):
@@ -176,7 +176,7 @@ class MemoryRecordStore:
 def make_registration(limit=800_000_000, status=ProjectStatus.ACTIVE):
     return ProjectRegistration(
         project_id="talesmith", project_code="ts",
-        repository_owner="AsarTezpuri", repository_name="TS-assets",
+        repository_owner="TasavvurSmith", repository_name="ResourceMason-TS",
         default_branch="main",
         required_paths=("assets", "previews", "registry"),
         quota_policy=QuotaPolicy(limit, (int(limit * 0.875), int(limit * 0.9375))),
@@ -520,8 +520,8 @@ def test_registry_store_without_explicit_path_is_rejected_before_binary_write():
     coordinator, quota, counters, binary, records, snapshot = make_coordinator()
 
     class PathlessRecordStore:
-        owner = "AsarTezpuri"
-        repository = "TS-assets"
+        owner = "TasavvurSmith"
+        repository = "ResourceMason-TS"
         branch = "main"
 
         def load(self):
