@@ -177,6 +177,7 @@ Build `pawn-storage` as a reusable, project-agnostic asset storage engine. It ow
 - [~] Upload/lifecycle coordinators validate active project status, actor scope/expiry, coordinator registration and configured store bindings. A concrete HMAC-SHA256 host-assertion verifier now validates signed claims, issuer/audience, key ID, bounded lifetime and one-time assertion IDs; deployment-owned key/replay adapters and credential rotation remain open.
 - [x] Validate upload → binary verification → registry commit → combined quota accounting in-memory. PR #22 verifies original+preview quota is reserved once, binaries are SHA-256/size checked, registry is created only after verification, and ambiguous/partial outcomes retain quota for reconciliation. PR #23 injects mismatched existing binary paths and quota settlement failures before/after durable commit.
 - [x] Add registry-bound verified retrieval for original and optional preview bytes; validate project/asset identity and registry size/SHA-256. Trash retrieval requires explicit opt-in; permanently deleted assets are denied. PR #21 tests missing records/objects, cross-project records, invalid IDs, status gates and tampered bytes.
+- [x] Require every asset-record store adapter to expose its exact repository-relative path and enforce registered required-path roots before any binary write; missing or out-of-root registry paths fail closed and release the preflight quota reservation (PR #77).
 - [ ] Connect TaleSmith to engine and TS-assets contracts using test/sandbox configuration.
 - [ ] Confirm quota, asset-ID, preview, dependency and lifecycle contract compatibility.
 - [x] Keep production asset initialization and destructive live operations disabled; no production credentials, initialization or destructive live operations were used during this development pass.
@@ -213,7 +214,7 @@ Not confirmed as implemented end-to-end on current main:
 ## 6. Audit corrections / documentation follow-ups
 
 - [x] Corrected the repository-owner example in `docs/architecture/architecture-baseline.md`; it now identifies `TaleSmith-kaatib/pawn-storage` and labels the document as a historical architecture baseline.
-- [x] Updated the architecture-baseline header to state its historical status, original date and pointer to the live `plans` tracker; it no longer implies the main branch is still on the original draft branch.
+- [x] Updated the architecture-baseline header to state its historical status, original date and pointer to the README roadmap; it no longer implies the main branch is still on the original draft branch.
 - [x] Verified README, mutation queue implementation and architecture documentation consistently state that process-local serialization is not distributed locking; initial deployment requires one authoritative writer per project.
 - [x] Audited README capability claims against implementation modules and focused tests on `main`; qualified lifecycle recovery wording to distinguish the durable checkpoint baseline and tested failure paths from full recovery/production readiness.
 - [x] Added `docs/architecture/package-map.md` and linked it from README to document the current package modules and responsibility boundaries.
@@ -384,3 +385,6 @@ Not confirmed as implemented end-to-end on current main:
 
 
 - **2026-12-30:** PR #58 merged after exact-head CI run #52656838113 passed (434 tests). Added a concurrent quota-admission test using the real per-project `ProjectMutationQueue`: two simultaneous reservations are serialized, both remain in the durable ledger, and the second reservation lands exactly on the hard quota boundary without over-admission. This expands concurrency coverage for quota admission; it does not claim multi-host locking or full concurrent end-to-end upload validation. Squash merge: `4036bd663414817ea0c0c8daeefa1cd893910956bad8a361465ec5b5fdbf4b5a`. Post-merge `main` CI had not yet been surfaced by GitHub when recorded. Test-only change; no runtime code, credentials, production initialization or live provider writes changed.
+
+
+- **2026-12-31:** PR #77 merged after exact-head CI run #52900234941 passed. The asset upload contract now requires a repository-relative registry path; the coordinator rejects pathless or out-of-root record stores before binary writes. Added two regression tests confirming zero binary side effects and safe quota release. Squash merge: `e122818ce4f57a479cebaae7fbcf912cc90e285353b435e474c290c07bbdf438`.
