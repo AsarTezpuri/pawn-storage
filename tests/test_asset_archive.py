@@ -88,6 +88,39 @@ def test_archive_export_contains_original_preview_metadata_and_verified_manifest
     assert store.values["previews/scene.webp"] == b"prv"
 
 
+
+def test_archive_precreate_hook_receives_exact_size_and_digest_before_provider_write():
+    store = backend()
+    calls = []
+
+    def reserve(size_bytes, sha256):
+        calls.append((size_bytes, sha256))
+        assert store.created == []
+
+    result = VerifiedAssetArchiveExporter(store).export(
+        [make_record()], archive_path="operations/bulk-results/export-op-0010.zip",
+        operation_id="export-op-0010", before_create=reserve,
+    )
+    assert calls == [(result.size_bytes, result.sha256)]
+    assert store.created == [result.archive_path]
+
+
+def test_archive_precreate_hook_failure_prevents_provider_write_and_keeps_sources():
+    store = backend()
+
+    def reject(_size_bytes, _sha256):
+        raise RuntimeError("quota reservation rejected")
+
+    with pytest.raises(RuntimeError, match="quota reservation rejected"):
+        VerifiedAssetArchiveExporter(store).export(
+            [make_record()], archive_path="operations/bulk-results/export-op-0011.zip",
+            operation_id="export-op-0011", before_create=reject,
+        )
+    assert store.created == []
+    assert "operations/bulk-results/export-op-0011.zip" not in store.values
+    assert store.values["assets/scene.webp"] == b"data"
+    assert store.values["previews/scene.webp"] == b"prv"
+
 def test_source_hash_mismatch_prevents_archive_creation_and_keeps_sources():
     store = backend()
     store.values["assets/scene.webp"] = b"evil"
