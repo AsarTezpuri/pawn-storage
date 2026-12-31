@@ -30,7 +30,8 @@ This is a navigation aid for the current `src/pawn_storage` package, not a promi
 
 ## Quota and admission
 
-- `quota.py`, `quota_admission.py`, `quota_persistence.py`, `quota_reservations.py`: quota accounting, admission, persistence and reservation settlement.
+- `quota.py`, `quota_admission.py`, `quota_persistence.py`, `quota_reservations.py`: quota accounting, durable admission, persistence and reservation settlement.
+- `production_admission.py`: full-run output estimation, pre-provider durable reservation, callback gating, and fail-closed completion/reconciliation.
 
 ## Lifecycle, dependencies and serialization
 
