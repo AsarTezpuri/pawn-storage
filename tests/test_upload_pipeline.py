@@ -108,6 +108,7 @@ class MemoryBinaryStore:
         self.fail_after_create_path = None
         self.fail_before_create_path = None
         self.fail_inspect_path_once = None
+        self.wrong_sha_path = None
         self.calls = []
     def create(self, path, content, *, message):
         self.calls.append(("create", path))
@@ -127,8 +128,11 @@ class MemoryBinaryStore:
         if path not in self.objects:
             raise BinaryObjectNotFoundError(path)
         content = self.objects[path]
+        sha256 = hashlib.sha256(content).hexdigest()
+        if path == self.wrong_sha_path:
+            sha256 = "0" * 64
         return BinaryObjectEvidence(
-            path, len(content), hashlib.sha256(content).hexdigest(),
+            path, len(content), sha256,
             hashlib.sha1(b"blob " + str(len(content)).encode() + bytes([0]) + content).hexdigest(),
         )
 
@@ -271,6 +275,21 @@ def test_preview_create_acknowledgement_loss_recovers_from_exact_hash_readback()
     assert quota.stored.ledger.reservations[0].size_bytes == len(b"original") + len(b"preview")
     assert records.record == receipt.record
     assert len([call for call in binary.calls if call == ("create", path)]) == 1
+
+
+def test_provider_create_with_mismatched_hash_evidence_fails_closed_before_registry_commit():
+    coordinator, quota, counters, binary, records, snapshot = make_coordinator()
+    path = "assets/ts-th.fu.mo.ni-bg-img-2912.0001.bin"
+    binary.wrong_sha_path = path
+
+    with pytest.raises(AssetUploadReconciliationRequiredError, match="partial outcome"):
+        upload(coordinator, snapshot, preview=None)
+
+    assert binary.objects[path] == b"original"
+    assert records.record is None
+    reservation = quota.stored.ledger.reservations[0]
+    assert reservation.status is QuotaReservationStatus.RECONCILIATION_REQUIRED
+    assert reservation.size_bytes == len(b"original")
 
 
 def test_first_binary_create_ambiguous_with_confirmed_absence_retains_quota_for_reconciliation():
