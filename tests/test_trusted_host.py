@@ -6,6 +6,7 @@ from pawn_storage.host_auth import AuthenticatedHostActor, HostActorAuthenticati
 from pawn_storage.persistence import StoredProjectRegistration
 from pawn_storage.project import CreatorIdentity, ProjectRegistration, ProjectStatus
 from pawn_storage.quota import QuotaPolicy
+from pawn_storage.lifecycle import InvalidAssetTransitionError
 from pawn_storage.trusted_host import (
     TrustedHostProjectContext,
     TrustedHostAssetUploadService,
@@ -318,7 +319,7 @@ def test_trusted_host_lifecycle_entrypoint_binds_actor_and_fresh_project_context
     result = service.execute(
         authenticated_actor(),
         asset_id="ts-th.fu.mo.ni-bg-img-2912.0001",
-        target="trash",
+        target="permanently_deleted",
         operation_id="lifecycle-1",
         expected_asset_revision=3,
         reason="unused asset",
@@ -330,10 +331,21 @@ def test_trusted_host_lifecycle_entrypoint_binds_actor_and_fresh_project_context
     assert made[0].calls[0]["creator_approval"] is None
 
 
+def test_trusted_host_lifecycle_rejects_legacy_trash_writes_before_project_resolution():
+    service, store, made = make_lifecycle_service()
+    with pytest.raises(InvalidAssetTransitionError, match="Active → Trash writes are disabled"):
+        service.execute(
+            authenticated_actor(), asset_id="asset", target="trash",
+            operation_id="op", expected_asset_revision=1, reason="legacy trash write",
+        )
+    assert store.calls == 0
+    assert made == []
+
+
 def test_trusted_host_lifecycle_rejects_unverified_actor_and_inactive_project():
     service, store, made = make_lifecycle_service()
     with pytest.raises(HostActorAuthenticationError, match="verified authenticated"):
-        service.execute(None, asset_id="asset", target="trash", operation_id="op",
+        service.execute(None, asset_id="asset", target="permanently_deleted", operation_id="op",
                         expected_asset_revision=1, reason="test")
     assert store.calls == 0
 
@@ -341,7 +353,7 @@ def test_trusted_host_lifecycle_rejects_unverified_actor_and_inactive_project():
         project_status=ProjectStatus.ARCHIVED
     )
     with pytest.raises(TrustedProjectInactiveError):
-        inactive.execute(authenticated_actor(), asset_id="asset", target="trash",
+        inactive.execute(authenticated_actor(), asset_id="asset", target="permanently_deleted",
                          operation_id="op", expected_asset_revision=1, reason="test")
     assert inactive_made == []
 
@@ -351,7 +363,7 @@ def test_trusted_host_lifecycle_rejects_coordinator_for_another_registration():
         coordinator_registration=registration(repository_name="wrong-repo")
     )
     with pytest.raises(TrustedProjectBindingError, match="not bound"):
-        service.execute(authenticated_actor(), asset_id="asset", target="trash",
+        service.execute(authenticated_actor(), asset_id="asset", target="permanently_deleted",
                         operation_id="op", expected_asset_revision=1, reason="test")
     assert made[0].calls == []
 

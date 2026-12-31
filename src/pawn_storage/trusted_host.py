@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import Callable, Protocol
 
 from .host_auth import AuthenticatedHostActor, HostActorAuthenticationError
+from .lifecycle import InvalidAssetTransitionError
 from .persistence import StoredProjectRegistration
 from .project import ProjectRegistration, ProjectStatus
 
@@ -203,6 +204,10 @@ class TrustedHostAssetUploadService:
         if not isinstance(actor, AuthenticatedHostActor):
             raise HostActorAuthenticationError(
                 "a verified authenticated host actor context is required"
+            )
+        if getattr(target, "value", target) == "trash":
+            raise InvalidAssetTransitionError(
+                "Active → Trash writes are disabled at the trusted-host boundary; use approved permanent cleanup"
             )
         context = self.project_resolver.load_active()
         now = self.clock()
