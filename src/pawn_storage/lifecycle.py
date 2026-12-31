@@ -112,7 +112,6 @@ def transition_asset_record(
         raise InvalidAssetTransitionError("asset already has the target status under a different operation ID")
 
     allowed_transitions = {
-        (AssetStatus.ACTIVE, AssetStatus.TRASH),
         (AssetStatus.ACTIVE, AssetStatus.PERMANENTLY_DELETED),
         (AssetStatus.TRASH, AssetStatus.PERMANENTLY_DELETED),
     }
@@ -126,23 +125,6 @@ def transition_asset_record(
         dependency_graph.assert_transition_allowed(record.asset_id, expected_record=record)
     except DependencyGraphError as exc:
         raise InvalidAssetTransitionError(str(exc)) from exc
-
-    if record.status is AssetStatus.ACTIVE and target is AssetStatus.TRASH:
-        if not isinstance(verified_repository_path, str) or not verified_repository_path.strip():
-            raise InvalidAssetTransitionError("Trash transition requires a verified destination path")
-        if record.preview_path is not None and (
-            not isinstance(verified_preview_path, str) or not verified_preview_path.strip()
-        ):
-            raise InvalidAssetTransitionError("Trash transition requires a verified preview destination")
-        return replace(
-            record,
-            status=AssetStatus.TRASH,
-            operation_id=operation_id,
-            repository_path=verified_repository_path,
-            preview_path=verified_preview_path if record.preview_path is not None else None,
-            updated_at=transition_at,
-            revision=record.revision + 1,
-        )
 
     if record.status in {AssetStatus.ACTIVE, AssetStatus.TRASH} and target is AssetStatus.PERMANENTLY_DELETED:
         if not isinstance(verified_creator_approval, VerifiedCreatorApproval):
