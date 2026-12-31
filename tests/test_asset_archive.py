@@ -22,7 +22,7 @@ def make_record(**changes):
         file_type_code="img", original_filename="scene.webp",
         stored_filename="scene.webp", mime_type="image/webp", extension=".webp",
         size_bytes=4, sha256=hashlib.sha256(b"data").hexdigest(),
-        uploaded_at=NOW, upload_date_local=date(2026, 12, 31),
+        uploaded_at=NOW, upload_date_local=date(2026, 12, 29),
         repository_path="assets/scene.webp", preview_path="previews/scene.webp",
         preview_size_bytes=3, preview_sha256=hashlib.sha256(b"prv").hexdigest(),
         status=AssetStatus.ACTIVE, operation_id="upload-op-0001",
