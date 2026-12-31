@@ -160,3 +160,47 @@ def test_reusable_guard_serializes_concurrent_threads_and_can_be_reused():
     with guard:
         pass
     assert "project-a" not in queue._projects
+
+
+def test_process_local_guard_factory_reuses_one_queue_across_service_builds():
+    from types import SimpleNamespace
+
+    from pawn_storage.mutation_queue import build_process_local_mutation_guard_factory
+
+    queue = ProjectMutationQueue()
+    factory = build_process_local_mutation_guard_factory(queue)
+    first_guard = factory(SimpleNamespace(project_id="project-a"))
+    second_guard = factory(SimpleNamespace(project_id="project-a"))
+
+    entered = threading.Event()
+    release = threading.Event()
+    second_entered = threading.Event()
+
+    def worker():
+        with second_guard:
+            second_entered.set()
+
+    with first_guard:
+        thread = threading.Thread(target=worker)
+        thread.start()
+        assert not second_entered.wait(timeout=0.05)
+        release.set()
+
+    thread.join(timeout=3)
+    assert not thread.is_alive()
+    assert second_entered.is_set()
+
+
+def test_process_local_guard_factory_rejects_non_queue_dependency():
+    from pawn_storage.mutation_queue import build_process_local_mutation_guard_factory
+
+    with pytest.raises(ValueError, match="ProjectMutationQueue"):
+        build_process_local_mutation_guard_factory(object())
+
+
+def test_process_local_guard_factory_rejects_registration_without_project_id():
+    from pawn_storage.mutation_queue import build_process_local_mutation_guard_factory
+
+    factory = build_process_local_mutation_guard_factory(ProjectMutationQueue())
+    with pytest.raises(ValueError, match="project_id"):
+        factory(object())
